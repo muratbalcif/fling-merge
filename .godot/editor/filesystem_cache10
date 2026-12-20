@@ -1,0 +1,16 @@
+78098b89c88a74ebe8c20117b8754620
+::res://::1797803028
+::res://scenes/::1797802973
+Jar.tscn::PackedScene::-1::1797802973::0::1::::<><><>0<>0<><>::res://scripts/jar.gd
+Main.tscn::PackedScene::-1::1797802973::0::1::::<><><>0<>0<><>::res://scripts/main.gd<>res://scenes/Jar.tscn<>res://scenes/Slingshot.tscn<>res://scenes/UI.tscn
+Orb.tscn::PackedScene::-1::1797802973::0::1::::<><><>0<>0<><>::res://scripts/orb.gd
+Slingshot.tscn::PackedScene::-1::1797802973::0::1::::<><><>0<>0<><>::res://scripts/slingshot.gd
+UI.tscn::PackedScene::-1::1797802973::0::1::::<><><>0<>0<><>::res://scripts/ui.gd
+::res://scripts/::1797803020
+game_state.gd::GDScript::4342874694307620629::1797803020::0::1::::<>Node<><>0<>0<><>::
+jar.gd::GDScript::3324311837359399291::1797803020::0::1::::<>StaticBody2D<><>0<>0<><>::
+main.gd::GDScript::1740543376306980059::1797803028::0::1::::<>Node2D<><>0<>0<><>::
+orb.gd::GDScript::7377265966914410447::1797803028::0::1::::Orb<>RigidBody2D<><>0<>0<><>::
+orb_data.gd::GDScript::5471989543212877870::1797803020::0::1::::OrbData<>RefCounted<><>0<>0<><>::
+slingshot.gd::GDScript::8608039755037064796::1797803020::0::1::::<>Node2D<><>0<>0<><>::
+ui.gd::GDScript::2030638143656193780::1797803020::0::1::::<>CanvasLayer<><>0<>0<><>::

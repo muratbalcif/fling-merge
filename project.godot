@@ -1,0 +1,27 @@
+config_version=5
+
+[application]
+config/name="Fling Merge"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.7")
+
+[autoload]
+GameState="*res://scripts/game_state.gd"
+
+[display]
+window/size/viewport_width=390
+window/size/viewport_height=844
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep_width"
+window/handheld/orientation=1
+
+[input_devices]
+pointing/emulate_touch_from_mouse=true
+
+[physics]
+2d/default_gravity=980.0
+2d/default_linear_damp=0.0
+common/physics_ticks_per_second=60
+
+[rendering]
+environment/defaults/default_clear_color=Color(0.105882, 0.0784314, 0.27451, 1)
