@@ -15,3 +15,12 @@ const MAX_MERGE_BONUS := 200  # two level-7 orbs vanish for this
 
 static func get_level(level: int) -> Dictionary:
 	return LEVELS[level - 1]
+
+## Special orb types. "weight" = relative spawn chance among specials.
+## "level" fixes the size; otherwise a normal spawn level is rolled.
+const SPECIALS := {
+	"bomb": {"name": "Bomb", "weight": 1.0, "level": 2, "blast_radius": 85.0},
+	"rainbow": {"name": "Rainbow", "weight": 1.0, "level": 1},
+	"heavy": {"name": "Heavy", "weight": 1.5, "mass_mult": 4.0},
+	"bonus": {"name": "Bonus", "weight": 1.5, "bonus": 25},
+}

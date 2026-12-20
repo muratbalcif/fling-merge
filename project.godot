@@ -2,11 +2,13 @@ config_version=5
 
 [application]
 config/name="Fling Merge"
-run/main_scene="res://scenes/Main.tscn"
+run/main_scene="res://scenes/Menu.tscn"
 config/features=PackedStringArray("4.7")
 
 [autoload]
 GameState="*res://scripts/game_state.gd"
+Audio="*res://scripts/systems/audio_manager.gd"
+Progress="*res://scripts/systems/progress.gd"
 
 [display]
 window/size/viewport_width=390
