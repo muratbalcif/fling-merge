@@ -19,7 +19,6 @@ var _touch_travel := 0.0
 var _dragging := false
 var _swallow_release := false
 var _velocity := 0.0
-static var _launched := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -38,10 +37,6 @@ func _ready() -> void:
 	Monetization.store.products_updated.connect(_refresh_store_pages)
 	Monetization.entitlements_changed.connect(_refresh_store_pages)
 	Monetization.ads.availability_changed.connect(_refresh_store_pages)
-	if not _launched:  # app launch goes straight into a Classic game; the menu is one tap away
-		_launched = true
-		_start.call_deferred("classic", "")
-		return
 	var start: String = GameState.return_page if GameState.return_page in PAGES else "home"
 	GameState.return_page = ""
 	show_page(start)
@@ -169,25 +164,8 @@ func _next_level_index() -> int:
 
 func _build_modes() -> void:
 	UIKit.header(_page, "Game Modes", _home)
-	var b := GameState.bests
-	for m in [["Classic", "The original. Don't cross the line!", "classic", b.classic, "star"],
-			["Time Attack", "Score big in 2 minutes", "time_attack", b.time_attack, "slow"],
-			["Relax", "No line, no timer", "relax", b.relax, "palette"]]:
-		var card := UIKit.card(_page)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", Design.S_M)
-		row.add_child(UIKit.icon(m[4], 40))
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(UIKit.label(m[0], 22, Design.TEXT, false))
-		col.add_child(UIKit.label(m[1], UIKit.SIZE_SMALL, UIKit.DIM, false))
-		row.add_child(col)
-		var play := DrawButton.icon("play", Vector2(64, 64), "PrimaryButton", "")
-		play.tooltip_text = "Play " + m[0]
-		play.pressed.connect(_start.bind(m[2], ""))
-		row.add_child(play)
-		card.add_child(row)
-		card.add_child(UIKit.label("Best %d" % m[3], UIKit.SIZE_SMALL, UIKit.GOLD, false))
+	for m in GameModeRegistry.MODES:
+		_mode_card(m)
 	_page.add_child(UIKit.button("Theme: %s  ›" % Themes.info(GameState.theme_id).name,
 			show_page.bind("themes"), 56))
 	_page.add_child(UIKit.button("Challenges   %d/%d ✓" % [GameState.challenges_completed.size(),
@@ -209,6 +187,46 @@ func _build_modes() -> void:
 			show_page("modes"))
 		drow.add_child(t)
 	_page.add_child(drow)
+
+## One card per registered mode: art, name, description, progress, lock state, play buttons.
+func _mode_card(m: Dictionary) -> void:
+	var accent := Color(m.color)
+	var card := UIKit.card(_page, accent.darkened(0.55).lerp(Design.SURFACE, 0.5))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", Design.S_M)
+	row.add_child(ModeArt.new(m.art, accent))
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var name := UIKit.label(m.name, 22, Design.TEXT, false)
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(name)
+	col.add_child(UIKit.label(m.desc, UIKit.SIZE_SMALL, UIKit.DIM, false))
+	var st := GameState.mode_stat(m.id)
+	var levels := GameModeRegistry.level_count(m.id)
+	var prog := "Best %d" % GameState.bests.get(m.id, st.best)
+	if levels > 0:
+		prog += "  ·  Level %d/%d" % [mini(st.level, levels), levels]
+	col.add_child(UIKit.label(prog, UIKit.SIZE_SMALL, Design.GOLD, false))
+	row.add_child(col)
+	card.add_child(row)
+	if not GameModeRegistry.is_unlocked(m.id):
+		var need := int(m.unlock_games) - GameState.games_played
+		var lock := UIKit.button("Locked · play %d more game%s" % [need, "" if need == 1 else "s"], func(): pass, 52)
+		lock.disabled = true
+		card.add_child(lock)
+		return
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", Design.S_S)
+	if m.id != "target_hunt":
+		btns.add_child(UIKit.button("Play" if levels == 0 else "Endless", _start_mode.bind(m.id, 0), 56,
+				"PrimaryButton" if levels == 0 else ""))
+	if levels > 0:
+		var n := mini(st.level, levels)
+		btns.add_child(UIKit.button("Level %d ▶" % n, _start_mode.bind(m.id, n), 56, "PrimaryButton"))
+	card.add_child(btns)
+
+func _start_mode(id: String, level: int) -> void:
+	GameModes.start(get_tree(), id, level, _difficulty)
 
 # --- Campaign map -----------------------------------------------------------------
 
@@ -518,6 +536,10 @@ func _build_settings() -> void:
 		GameState.reduced_motion = v
 		GameState.save_stats())
 	_privacy_card()
+	_page.add_child(UIKit.button("Tanıtımı Yeniden Göster", func():
+		GameState.intro_done = false
+		GameState.save_stats()
+		get_tree().change_scene_to_file("res://scenes/Intro.tscn"), 56))
 	_page.add_child(UIKit.button("Replay tutorial", func():
 		GameState.onboarding_done = false
 		GameState.save_stats()
@@ -702,8 +724,9 @@ func _product_row(parent: Control, id: String, icon: String) -> void:
 ## Price button: the store's own price text, ownership, busy and unavailable states.
 func _buy_button(id: String) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(96, 48)
-	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.custom_minimum_size = Vector2(100, 48)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 16)
 	var st := Monetization.store
 	if st.owns(id) or (id.begins_with("premium_") and Monetization.theme_unlocked(MonetizationConfig.product(id).grant.theme)):
 		b.text = "✓ Owned"
@@ -712,7 +735,8 @@ func _buy_button(id: String) -> Button:
 		b.text = "…"
 		b.disabled = true
 	elif st.price_text(id) == "":
-		b.text = "Unavailable"
+		b.text = "N/A"
+		b.tooltip_text = "Not available in the store yet"
 		b.disabled = true
 	else:
 		b.text = st.price_text(id)

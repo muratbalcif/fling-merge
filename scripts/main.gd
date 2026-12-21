@@ -20,6 +20,7 @@ var effects := Effects.new()
 var theme := Themes.DEFAULT  # fixed for the whole run
 var continues_used := 0
 var _danger := 0.0
+var controller: Node2D  # drop / conveyor input; null in slingshot modes
 ## Praise shown for big merges (resulting level -> text).
 const PRAISE := {5: "GREAT!", 6: "AMAZING!", 7: "LEGENDARY!", 8: "MEGA BONUS!"}
 
@@ -42,6 +43,13 @@ func _ready() -> void:
 	_reload_timer.timeout.connect(_load_next)
 	add_child(_reload_timer)
 	slingshot.launched.connect(_on_launched)
+	if mode.control != "slingshot":
+		slingshot.hide()
+		slingshot.process_mode = Node.PROCESS_MODE_DISABLED
+		controller = mode.create_controller()
+		add_child(controller)
+		controller.setup(self)
+		controller.launched.connect(_on_launched)
 	powerups.setup(self)
 	powerups.changed.connect(_refresh_hud)
 	Monetization.ads.availability_changed.connect(_refresh_hud)
@@ -63,6 +71,10 @@ func _create_mode() -> GameMode:
 			return TimeAttackMode.new()
 		"relax":
 			return RelaxMode.new()
+		"fruit_rain":
+			return FruitRainMode.new(clampi(GameState.challenge_id.to_int(), 0, GameModeRegistry.level_count("fruit_rain")))
+		"conveyor":
+			return ConveyorMode.new(clampi(GameState.challenge_id.to_int(), 0, GameModeRegistry.level_count("conveyor")))
 		"campaign":  # challenge_id holds the level id
 			var level := Levels.get_by_id(GameState.challenge_id)
 			if not level.is_empty():
@@ -75,17 +87,30 @@ func _create_mode() -> GameMode:
 			push_warning("unknown challenge '%s', playing Classic" % GameState.challenge_id)
 	return GameMode.new()
 
+func _holder() -> Node2D:
+	return controller if controller else slingshot
+
 func _load_next() -> void:
-	if GameState.is_over or slingshot.orb != null or not mode.can_launch():
+	if mode.control == "conveyor" or GameState.is_over or _holder().orb != null or not mode.can_launch():
 		_refresh_hud()
 		return
-	var o := _spawn(next_cfg.level, slingshot.global_position, next_cfg.kind)
-	slingshot.load_orb(o)
+	var o := _spawn(next_cfg.level, _holder().hold_position() if controller else slingshot.global_position, next_cfg.kind)
+	_holder().load_orb(o)
 	_spawn_pop(o)
 	Progress.discover(theme, o.level)
 	next_cfg = spawner.next()
 	ui.set_next(next_cfg)
 	_refresh_hud()
+
+## Conveyor belt pulls fruit itself (keeps its own spacing).
+func feed_controller() -> void:
+	if GameState.is_over or controller == null:
+		return
+	var o := _spawn(next_cfg.level, controller.hold_position(), next_cfg.kind)
+	controller.load_orb(o)
+	Progress.discover(theme, o.level)
+	next_cfg = spawner.next()
+	ui.set_next(next_cfg)
 
 func _on_launched(orb: Orb) -> void:
 	powerups.record_launch(orb)
@@ -245,6 +270,8 @@ func end_game(reason: String, won := false) -> void:
 		GameState.end_info["completion_id"] = "%s:%d" % [GameState.challenge_id, Time.get_ticks_usec()]
 	if continues_used == 0:  # a revived game counts once
 		Monetization.ads.note_level_completed()
+	GameState.record_mode_result(mode.id, GameState.score, won, mode.merges,
+			int(GameState.end_info.get("coins", 0)), int(GameState.end_info.get("level", 0)))
 	GameState.trigger_game_over()
 	Progress.record_game()
 	Audio.play("challenge_complete" if won else "game_over")
@@ -267,7 +294,10 @@ func _on_next_level() -> void:
 	if next == "":
 		return
 	await _break_interstitial()
-	GameState.start("campaign", next, Levels.get_by_id(next).difficulty)
+	if GameState.mode_id == "campaign":
+		GameState.start("campaign", next, Levels.get_by_id(next).difficulty)
+	else:
+		GameState.start(GameState.mode_id, next, GameState.difficulty)
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	get_tree().reload_current_scene()
@@ -313,7 +343,7 @@ func revive() -> void:
 	GameState.resume_after_continue()
 	ui.hide_end_screen()
 	get_tree().paused = false
-	if slingshot.orb == null and _reload_timer.is_stopped():
+	if _holder().orb == null and _reload_timer.is_stopped():
 		_load_next()
 
 func _on_double_requested() -> void:
@@ -328,7 +358,7 @@ func _on_double_requested() -> void:
 		ui.on_ad_finished(false)
 
 func _on_menu() -> void:
-	GameState.return_page = "campaign" if mode.id == "campaign" else ""
+	GameState.return_page = "campaign" if mode.id == "campaign" else ("modes" if mode.id != "classic" else "")
 	await _break_interstitial()
 	get_tree().paused = false
 	Engine.time_scale = 1.0

@@ -5,7 +5,7 @@ extends SceneTree
 
 const SUITES := ["res://tests/test_phase1.gd", "res://tests/test_phase2.gd", "res://tests/test_phase3.gd",
 		"res://tests/test_phase4.gd", "res://tests/test_phase5.gd",
-		"res://tests/test_monetization.gd"]
+		"res://tests/test_monetization.gd", "res://tests/test_intro.gd", "res://tests/test_modes.gd"]
 const TEST_SAVE := "user://test_save.cfg"
 const TEST_PROGRESS := "user://test_progress.cfg"
 const TEST_SHOP := "user://test_shop.cfg"
@@ -15,7 +15,6 @@ func _initialize() -> void:
 	gs.save_path = TEST_SAVE
 	root.get_node("Progress").save_path = TEST_PROGRESS  # never touch the player's real progress
 	root.get_node("Monetization").save_path = TEST_SHOP
-	load("res://scripts/menu.gd")._launched = true  # tests open the menu, not the auto-started game
 	var failed := 0
 	for path in SUITES:
 		print("== ", path)

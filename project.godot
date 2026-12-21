@@ -15,7 +15,7 @@ general/android/enabled=false
 [application]
 
 config/name="Fling Merge"
-run/main_scene="res://scenes/Menu.tscn"
+run/main_scene="res://scenes/Splash.tscn"
 config/features=PackedStringArray("4.7")
 
 [autoload]

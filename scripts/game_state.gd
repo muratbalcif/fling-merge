@@ -28,7 +28,9 @@ var return_page := "" # menu page to open when leaving a game ("campaign" after 
 var _combo_left := 0.0
 
 # Persistent data.
-var bests := {"classic": 0, "time_attack": 0, "relax": 0}
+var bests := {"classic": 0, "time_attack": 0, "relax": 0, "fruit_rain": 0, "conveyor": 0, "board": 0, "target_hunt": 0}
+## Per mode: played, won, best, merges, rewards (coins), level (highest unlocked level, 1-based).
+var mode_stats := {}
 var games_played := 0
 var total_merges := 0
 var total_score := 0
@@ -41,6 +43,7 @@ var haptics := true
 var theme_id := Themes.DEFAULT  # selected merge-object theme (visual only)
 var reduced_motion := false
 var onboarding_done := false
+var intro_done := false  # first-launch intro screens (Splash -> Intro -> Menu)
 
 ## Best score of the current mode (modes without a best, like challenges, read 0).
 var best: int:
@@ -120,7 +123,8 @@ func reset() -> void:
 	combo_changed.emit(combo)
 
 func load_stats() -> void:
-	bests = {"classic": 0, "time_attack": 0, "relax": 0}
+	bests = {"classic": 0, "time_attack": 0, "relax": 0, "fruit_rain": 0, "conveyor": 0, "board": 0, "target_hunt": 0}
+	mode_stats = {}
 	games_played = 0
 	total_merges = 0
 	total_score = 0
@@ -132,6 +136,7 @@ func load_stats() -> void:
 	haptics = true
 	reduced_motion = false
 	onboarding_done = false
+	intro_done = false
 	var cfg := ConfigFile.new()
 	var err := cfg.load(save_path)
 	if err == ERR_FILE_NOT_FOUND:
@@ -159,6 +164,8 @@ func load_stats() -> void:
 	reduced_motion = cfg.get_value("settings", "reduced_motion", false) == true
 	# Saves from before onboarding existed belong to returning players: don't show it to them.
 	onboarding_done = cfg.get_value("settings", "onboarding_done", games_played > 0) == true
+	intro_done = cfg.get_value("settings", "intro_done", games_played > 0) == true
+	_load_mode_stats(cfg)
 
 ## Returns false (and warns) if the file could not be written.
 func save_stats() -> bool:
@@ -180,10 +187,52 @@ func save_stats() -> bool:
 	cfg.set_value("settings", "theme", theme_id)
 	cfg.set_value("settings", "reduced_motion", reduced_motion)
 	cfg.set_value("settings", "onboarding_done", onboarding_done)
+	cfg.set_value("settings", "intro_done", intro_done)
+	for id in mode_stats:
+		cfg.set_value("mode_stats", id, mode_stats[id])
 	var err := cfg.save(save_path)
 	if err != OK:
 		push_warning("could not save stats: %s" % error_string(err))
 	return err == OK
+
+# --- Per-mode statistics ---------------------------------------------------------------
+
+const MODE_STAT_KEYS := ["played", "won", "best", "merges", "rewards", "level"]
+
+func mode_stat(id: String) -> Dictionary:
+	if not mode_stats.has(id):
+		mode_stats[id] = {"played": 0, "won": 0, "best": 0, "merges": 0, "rewards": 0, "level": 1}
+	return mode_stats[id]
+
+## One finished game of a mode. level_done: the level just cleared (unlocks the next).
+func record_mode_result(id: String, final_score: int, won: bool, merges: int, coins := 0, level_done := 0) -> void:
+	var s := mode_stat(id)
+	s.played += 1
+	s.won += 1 if won else 0
+	s.best = maxi(s.best, final_score)
+	s.merges += maxi(merges, 0)
+	s.rewards += maxi(coins, 0)
+	if won and level_done > 0:
+		s.level = maxi(s.level, level_done + 1)
+	if bests.has(id):
+		bests[id] = maxi(bests[id], final_score)
+	save_stats()
+
+## Older saves have no [mode_stats]: seed it from the existing bests (nothing is lost).
+func _load_mode_stats(cfg: ConfigFile) -> void:
+	for id in bests:
+		if not cfg.has_section_key("mode_stats", id):
+			if bests[id] > 0:
+				mode_stat(id).best = bests[id]
+			continue
+		var v: Variant = cfg.get_value("mode_stats", id)
+		if typeof(v) != TYPE_DICTIONARY:
+			continue
+		var s := mode_stat(id)
+		for k in MODE_STAT_KEYS:
+			if typeof(v.get(k)) in [TYPE_INT, TYPE_FLOAT]:
+				s[k] = maxi(int(v[k]), 1 if k == "level" else 0)
+		bests[id] = maxi(bests[id], s.best)
 
 # Corrupted or wrong-typed values fall back to the default instead of crashing.
 func _read_int(cfg: ConfigFile, key: String, section := "stats", default := 0) -> int:

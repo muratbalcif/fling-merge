@@ -1,0 +1,525 @@
+[
+ {
+  "id": 1,
+  "size": 5,
+  "moves": 19,
+  "seed": 9101,
+  "start": 5,
+  "goal": {
+   "type": "make",
+   "level": 2,
+   "count": 2
+  },
+  "rocks": 0,
+  "x2": 0,
+  "stars": [
+   10,
+   15
+  ]
+ },
+ {
+  "id": 2,
+  "size": 5,
+  "moves": 13,
+  "seed": 9102,
+  "start": 5,
+  "goal": {
+   "type": "merges",
+   "value": 5
+  },
+  "rocks": 0,
+  "x2": 0,
+  "stars": [
+   7,
+   10
+  ]
+ },
+ {
+  "id": 3,
+  "size": 5,
+  "moves": 24,
+  "seed": 9103,
+  "start": 5,
+  "goal": {
+   "type": "make",
+   "level": 3,
+   "count": 2
+  },
+  "rocks": 0,
+  "x2": 0,
+  "stars": [
+   13,
+   19
+  ]
+ },
+ {
+  "id": 4,
+  "size": 5,
+  "moves": 17,
+  "seed": 9104,
+  "start": 6,
+  "goal": {
+   "type": "score",
+   "value": 80
+  },
+  "rocks": 0,
+  "x2": 0,
+  "stars": [
+   9,
+   14
+  ]
+ },
+ {
+  "id": 5,
+  "size": 5,
+  "moves": 29,
+  "seed": 9105,
+  "start": 6,
+  "goal": {
+   "type": "make",
+   "level": 4,
+   "count": 1
+  },
+  "rocks": 0,
+  "x2": 0,
+  "stars": [
+   16,
+   23
+  ]
+ },
+ {
+  "id": 6,
+  "size": 5,
+  "moves": 17,
+  "seed": 9106,
+  "start": 6,
+  "goal": {
+   "type": "merges",
+   "value": 8
+  },
+  "rocks": 1,
+  "x2": 0,
+  "stars": [
+   9,
+   14
+  ]
+ },
+ {
+  "id": 7,
+  "size": 5,
+  "moves": 25,
+  "seed": 9107,
+  "start": 6,
+  "goal": {
+   "type": "chain",
+   "value": 2
+  },
+  "rocks": 1,
+  "x2": 0,
+  "stars": [
+   14,
+   20
+  ]
+ },
+ {
+  "id": 8,
+  "size": 5,
+  "moves": 29,
+  "seed": 9108,
+  "start": 7,
+  "goal": {
+   "type": "make",
+   "level": 3,
+   "count": 4
+  },
+  "rocks": 2,
+  "x2": 0,
+  "stars": [
+   16,
+   23
+  ]
+ },
+ {
+  "id": 9,
+  "size": 5,
+  "moves": 20,
+  "seed": 9109,
+  "start": 7,
+  "goal": {
+   "type": "score",
+   "value": 150
+  },
+  "rocks": 2,
+  "x2": 0,
+  "stars": [
+   11,
+   16
+  ]
+ },
+ {
+  "id": 10,
+  "size": 5,
+  "moves": 34,
+  "seed": 9110,
+  "start": 7,
+  "goal": {
+   "type": "make",
+   "level": 4,
+   "count": 2
+  },
+  "rocks": 2,
+  "x2": 1,
+  "stars": [
+   19,
+   27
+  ]
+ },
+ {
+  "id": 11,
+  "size": 5,
+  "moves": 22,
+  "seed": 9111,
+  "start": 7,
+  "goal": {
+   "type": "merges",
+   "value": 12
+  },
+  "rocks": 2,
+  "x2": 1,
+  "stars": [
+   12,
+   18
+  ]
+ },
+ {
+  "id": 12,
+  "size": 5,
+  "moves": 39,
+  "seed": 9112,
+  "start": 8,
+  "goal": {
+   "type": "make",
+   "level": 5,
+   "count": 1
+  },
+  "rocks": 2,
+  "x2": 1,
+  "stars": [
+   21,
+   31
+  ]
+ },
+ {
+  "id": 13,
+  "size": 6,
+  "moves": 31,
+  "seed": 9113,
+  "start": 8,
+  "goal": {
+   "type": "chain",
+   "value": 2
+  },
+  "rocks": 2,
+  "x2": 1,
+  "stars": [
+   17,
+   25
+  ]
+ },
+ {
+  "id": 14,
+  "size": 6,
+  "moves": 24,
+  "seed": 9114,
+  "start": 8,
+  "goal": {
+   "type": "score",
+   "value": 250
+  },
+  "rocks": 2,
+  "x2": 1,
+  "stars": [
+   13,
+   19
+  ]
+ },
+ {
+  "id": 15,
+  "size": 6,
+  "moves": 39,
+  "seed": 9115,
+  "start": 8,
+  "goal": {
+   "type": "make",
+   "level": 4,
+   "count": 3
+  },
+  "rocks": 2,
+  "x2": 1,
+  "stars": [
+   21,
+   31
+  ]
+ },
+ {
+  "id": 16,
+  "size": 6,
+  "moves": 27,
+  "seed": 9116,
+  "start": 9,
+  "goal": {
+   "type": "merges",
+   "value": 15
+  },
+  "rocks": 3,
+  "x2": 1,
+  "stars": [
+   15,
+   22
+  ]
+ },
+ {
+  "id": 17,
+  "size": 6,
+  "moves": 44,
+  "seed": 9117,
+  "start": 9,
+  "goal": {
+   "type": "make",
+   "level": 5,
+   "count": 2
+  },
+  "rocks": 3,
+  "x2": 1,
+  "stars": [
+   24,
+   35
+  ]
+ },
+ {
+  "id": 18,
+  "size": 6,
+  "moves": 36,
+  "seed": 9118,
+  "start": 9,
+  "goal": {
+   "type": "chain",
+   "value": 3
+  },
+  "rocks": 3,
+  "x2": 1,
+  "stars": [
+   20,
+   29
+  ]
+ },
+ {
+  "id": 19,
+  "size": 6,
+  "moves": 28,
+  "seed": 9119,
+  "start": 9,
+  "goal": {
+   "type": "score",
+   "value": 350
+  },
+  "rocks": 3,
+  "x2": 1,
+  "stars": [
+   15,
+   22
+  ]
+ },
+ {
+  "id": 20,
+  "size": 6,
+  "moves": 50,
+  "seed": 9120,
+  "start": 10,
+  "goal": {
+   "type": "make",
+   "level": 6,
+   "count": 1
+  },
+  "rocks": 3,
+  "x2": 1,
+  "stars": [
+   28,
+   40
+  ]
+ },
+ {
+  "id": 21,
+  "size": 6,
+  "moves": 48,
+  "seed": 9121,
+  "start": 10,
+  "goal": {
+   "type": "make",
+   "level": 5,
+   "count": 3
+  },
+  "rocks": 3,
+  "x2": 1,
+  "stars": [
+   26,
+   38
+  ]
+ },
+ {
+  "id": 22,
+  "size": 6,
+  "moves": 33,
+  "seed": 9122,
+  "start": 10,
+  "goal": {
+   "type": "merges",
+   "value": 20
+  },
+  "rocks": 3,
+  "x2": 1,
+  "stars": [
+   18,
+   26
+  ]
+ },
+ {
+  "id": 23,
+  "size": 6,
+  "moves": 32,
+  "seed": 9123,
+  "start": 10,
+  "goal": {
+   "type": "score",
+   "value": 450
+  },
+  "rocks": 3,
+  "x2": 1,
+  "stars": [
+   18,
+   26
+  ]
+ },
+ {
+  "id": 24,
+  "size": 6,
+  "moves": 42,
+  "seed": 9124,
+  "start": 11,
+  "goal": {
+   "type": "chain",
+   "value": 3
+  },
+  "rocks": 4,
+  "x2": 1,
+  "stars": [
+   23,
+   34
+  ]
+ },
+ {
+  "id": 25,
+  "size": 6,
+  "moves": 55,
+  "seed": 9125,
+  "start": 11,
+  "goal": {
+   "type": "make",
+   "level": 6,
+   "count": 2
+  },
+  "rocks": 4,
+  "x2": 1,
+  "stars": [
+   30,
+   44
+  ]
+ },
+ {
+  "id": 26,
+  "size": 6,
+  "moves": 53,
+  "seed": 9126,
+  "start": 11,
+  "goal": {
+   "type": "make",
+   "level": 5,
+   "count": 4
+  },
+  "rocks": 4,
+  "x2": 1,
+  "stars": [
+   29,
+   42
+  ]
+ },
+ {
+  "id": 27,
+  "size": 6,
+  "moves": 38,
+  "seed": 9127,
+  "start": 11,
+  "goal": {
+   "type": "score",
+   "value": 600
+  },
+  "rocks": 4,
+  "x2": 1,
+  "stars": [
+   21,
+   30
+  ]
+ },
+ {
+  "id": 28,
+  "size": 6,
+  "moves": 40,
+  "seed": 9128,
+  "start": 12,
+  "goal": {
+   "type": "merges",
+   "value": 25
+  },
+  "rocks": 4,
+  "x2": 1,
+  "stars": [
+   22,
+   32
+  ]
+ },
+ {
+  "id": 29,
+  "size": 6,
+  "moves": 47,
+  "seed": 9129,
+  "start": 12,
+  "goal": {
+   "type": "chain",
+   "value": 4
+  },
+  "rocks": 4,
+  "x2": 1,
+  "stars": [
+   26,
+   38
+  ]
+ },
+ {
+  "id": 30,
+  "size": 6,
+  "moves": 63,
+  "seed": 9130,
+  "start": 12,
+  "goal": {
+   "type": "make",
+   "level": 7,
+   "count": 1
+  },
+  "rocks": 4,
+  "x2": 1,
+  "stars": [
+   35,
+   50
+  ]
+ }
+]

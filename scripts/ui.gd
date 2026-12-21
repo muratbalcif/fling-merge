@@ -340,10 +340,10 @@ func _on_game_over(s: int, b: int) -> void:
 	var campaign := GameState.mode_id == "campaign"
 	var won := GameState.end_reason.ends_with("COMPLETE!")
 	var title: String = GameState.end_reason if GameState.end_reason != "" else "GAME OVER"
-	if campaign and not won:
+	if (campaign or GameState.challenge_id != "") and not won and GameState.mode_id != "challenge":
 		title = "LEVEL FAILED"
 	var box := _modal(title, Design.SUCCESS.darkened(0.15) if won else Design.PRIMARY)
-	if campaign:
+	if info.has("stars"):
 		box.add_child(_stars(info.get("stars", 0)))
 	var stats := VBoxContainer.new()
 	box.add_child(stats)
