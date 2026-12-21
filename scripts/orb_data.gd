@@ -8,7 +8,7 @@ const LEVELS := [
 	{"radius": 35.0, "color": Color("#3EE6C1"), "points": 10},
 	{"radius": 43.0, "color": Color("#4DA8FF"), "points": 15},
 	{"radius": 52.0, "color": Color("#A779FF"), "points": 21},
-	{"radius": 64.0, "color": Color("#FFD23F"), "points": 50},
+	{"radius": 64.0, "color": Color("#FFAA1F"), "points": 50},
 ]
 const MAX_LEVEL := 7
 const MAX_MERGE_BONUS := 200  # two level-7 orbs vanish for this

@@ -37,6 +37,10 @@ var rewards_claimed: Array = []
 var powerups := DEFAULT_POWERUPS.duplicate()
 var volume := 1.0
 var muted := false
+var haptics := true
+var theme_id := Themes.DEFAULT  # selected merge-object theme (visual only)
+var reduced_motion := false
+var onboarding_done := false
 
 ## Best score of the current mode (modes without a best, like challenges, read 0).
 var best: int:
@@ -119,6 +123,9 @@ func load_stats() -> void:
 	powerups = DEFAULT_POWERUPS.duplicate()
 	volume = 1.0
 	muted = false
+	haptics = true
+	reduced_motion = false
+	onboarding_done = false
 	var cfg := ConfigFile.new()
 	var err := cfg.load(save_path)
 	if err == ERR_FILE_NOT_FOUND:
@@ -140,6 +147,12 @@ func load_stats() -> void:
 	var v: Variant = cfg.get_value("audio", "volume", 1.0)
 	volume = clampf(float(v), 0.0, 1.0) if typeof(v) in [TYPE_INT, TYPE_FLOAT] else 1.0
 	muted = cfg.get_value("audio", "muted", false) == true
+	haptics = cfg.get_value("settings", "haptics", true) != false
+	var th: Variant = cfg.get_value("settings", "theme", Themes.DEFAULT)
+	theme_id = th if typeof(th) == TYPE_STRING and Themes.is_valid(th) else Themes.DEFAULT
+	reduced_motion = cfg.get_value("settings", "reduced_motion", false) == true
+	# Saves from before onboarding existed belong to returning players: don't show it to them.
+	onboarding_done = cfg.get_value("settings", "onboarding_done", games_played > 0) == true
 
 ## Returns false (and warns) if the file could not be written.
 func save_stats() -> bool:
@@ -157,6 +170,10 @@ func save_stats() -> bool:
 		cfg.set_value("powerups", k, powerups[k])
 	cfg.set_value("audio", "volume", volume)
 	cfg.set_value("audio", "muted", muted)
+	cfg.set_value("settings", "haptics", haptics)
+	cfg.set_value("settings", "theme", theme_id)
+	cfg.set_value("settings", "reduced_motion", reduced_motion)
+	cfg.set_value("settings", "onboarding_done", onboarding_done)
 	var err := cfg.save(save_path)
 	if err != OK:
 		push_warning("could not save stats: %s" % error_string(err))

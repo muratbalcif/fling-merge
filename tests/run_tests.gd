@@ -3,7 +3,8 @@
 ## after startup, so test files are loaded at runtime from here.
 extends SceneTree
 
-const SUITES := ["res://tests/test_phase1.gd", "res://tests/test_phase2.gd", "res://tests/test_phase3.gd"]
+const SUITES := ["res://tests/test_phase1.gd", "res://tests/test_phase2.gd", "res://tests/test_phase3.gd",
+		"res://tests/test_phase4.gd", "res://tests/test_phase5.gd"]
 const TEST_SAVE := "user://test_save.cfg"
 const TEST_PROGRESS := "user://test_progress.cfg"
 

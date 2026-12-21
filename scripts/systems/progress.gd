@@ -5,6 +5,7 @@ extends Node
 
 signal coins_changed(coins: int)
 signal achievement_unlocked(def: Dictionary)
+signal object_discovered(def: Dictionary)
 
 const VERSION := 1
 const HISTORY_LIMIT := 200
@@ -26,6 +27,7 @@ var achievements := {} # id -> true
 var special_merges := 0
 var owned: Array = []
 var selected := {}
+var discovered := {}   # theme object id -> true (collection book)
 
 func _ready() -> void:
 	load_progress()
@@ -250,6 +252,29 @@ func _refresh_cosmetics() -> void:
 				or (u.has("achievement") and achievements.has(u.achievement)):
 			owned.append(it.id)
 
+# --- Collection ---------------------------------------------------------------------
+
+## Marks an object as seen in play. Returns true (and saves, and emits) the first time only.
+func discover(theme: String, level: int) -> bool:
+	var id := Themes.object_id(theme, level)
+	if discovered.has(id) or not Themes.is_valid(theme):
+		return false
+	discovered[id] = true
+	save_progress()
+	object_discovered.emit(Themes.object(theme, level))
+	return true
+
+func is_discovered(theme: String, level: int) -> bool:
+	return discovered.has(Themes.object_id(theme, level))
+
+## {found, total, percent} for one theme.
+func theme_progress(theme: String) -> Dictionary:
+	var found := 0
+	for l in range(1, OrbData.MAX_LEVEL + 1):
+		if is_discovered(theme, l):
+			found += 1
+	return {"found": found, "total": OrbData.MAX_LEVEL, "percent": roundi(100.0 * found / OrbData.MAX_LEVEL)}
+
 # --- Save / load ----------------------------------------------------------------
 
 func load_progress() -> void:
@@ -263,6 +288,7 @@ func load_progress() -> void:
 	special_merges = 0
 	owned = []
 	selected = Cosmetics.DEFAULTS.duplicate()
+	discovered = {}
 	var cfg := ConfigFile.new()
 	var err := cfg.load(save_path)
 	if err != OK:
@@ -292,6 +318,10 @@ func load_progress() -> void:
 		if typeof(a) == TYPE_STRING:
 			achievements[a] = true
 	special_merges = maxi(_read(cfg, "stats", "special_merges", TYPE_INT, 0), 0)
+	var known := Themes.all_ids()
+	for id in _read(cfg, "collection", "discovered", TYPE_ARRAY, []):
+		if typeof(id) == TYPE_STRING and id in known:
+			discovered[id] = true
 	owned = _read(cfg, "cosmetics", "owned", TYPE_ARRAY, []).filter(func(x):
 		return typeof(x) == TYPE_STRING and not Cosmetics.get_item(x).is_empty())
 	var sel: Dictionary = _read(cfg, "cosmetics", "selected", TYPE_DICTIONARY, {})
@@ -313,6 +343,7 @@ func save_progress() -> bool:
 	cfg.set_value("stats", "special_merges", special_merges)
 	cfg.set_value("cosmetics", "owned", owned)
 	cfg.set_value("cosmetics", "selected", selected)
+	cfg.set_value("collection", "discovered", discovered.keys())
 	var err := cfg.save(save_path)
 	if err != OK:
 		push_warning("could not save progress: %s" % error_string(err))

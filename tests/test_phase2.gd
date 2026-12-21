@@ -242,7 +242,7 @@ func test_bomb_powerup() -> void:
 	pm.use("bomb")
 	check(pm.targeting and not main.slingshot.input_enabled, "not aiming")
 	var up := InputEventScreenTouch.new()
-	up.position = Vector2(JAR_X, 700)
+	up.position = main.get_canvas_transform() * Vector2(JAR_X, 700)  # screen space
 	pm._unhandled_input(up)
 	await tree.process_frame
 	check(not is_instance_valid(o), "bomb power-up missed")

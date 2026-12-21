@@ -9,12 +9,13 @@ config/features=PackedStringArray("4.7")
 GameState="*res://scripts/game_state.gd"
 Audio="*res://scripts/systems/audio_manager.gd"
 Progress="*res://scripts/systems/progress.gd"
+UX="*res://scripts/ui/ux.gd"
 
 [display]
 window/size/viewport_width=390
 window/size/viewport_height=844
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep_width"
+window/stretch/aspect="expand"
 window/handheld/orientation=1
 
 [input_devices]
@@ -26,4 +27,6 @@ pointing/emulate_touch_from_mouse=true
 common/physics_ticks_per_second=60
 
 [rendering]
+
+textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.105882, 0.0784314, 0.27451, 1)

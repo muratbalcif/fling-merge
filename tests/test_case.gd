@@ -40,6 +40,8 @@ func _reset_save() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(pr.save_path))
 	gs.load_stats()
 	pr.today_override = "2026-12-21"
+	gs.theme_id = "classic"
+	gs.onboarding_done = true  # tutorial overlay off unless a test turns it on
 	pr.load_progress()
 
 func new_game(mode := "classic", challenge := "", diff := "normal") -> void:
@@ -71,7 +73,8 @@ func wait_frames(n: int) -> void:
 
 ## Drags the slingshot orb down-left and releases it (a real launch).
 func fling(sling: Node2D) -> void:
-	var anchor: Vector2 = sling.to_global(sling._anchor)
+	# Touch events are in screen space; the camera may offset the world on wide screens.
+	var anchor: Vector2 = sling.get_global_transform_with_canvas() * sling._anchor
 	var down := InputEventScreenTouch.new()
 	down.pressed = true
 	down.position = anchor

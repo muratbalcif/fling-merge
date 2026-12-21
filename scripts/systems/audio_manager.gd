@@ -15,6 +15,17 @@ const SOUNDS := {
 	"game_over": [440.0, 110.0, 0.6, false],
 	"challenge_complete": [523.0, 1046.0, 0.5, false],
 	"warning": [1000.0, 1000.0, 0.1, false],
+	"click": [900.0, 650.0, 0.035, false],
+	"coin": [1300.0, 1900.0, 0.09, false],
+	"reward": [660.0, 1500.0, 0.3, false],
+	"star": [880.0, 1760.0, 0.18, false],
+	"spawn": [400.0, 600.0, 0.06, false],
+	# Theme merge sounds
+	"merge_fruit": [480.0, 1100.0, 0.1, false],   # quick juicy pop
+	"merge_drink": [260.0, 980.0, 0.18, false],   # bubbly rise
+	"merge_sweet": [880.0, 1480.0, 0.12, false],  # bright chime
+	"merge_animal": [330.0, 720.0, 0.16, false],  # bouncy boop
+	"discover": [700.0, 1600.0, 0.35, false],
 }
 const MIN_GAP_MS := 60          # same event can't retrigger faster than this
 const COLLIDE_GAP_MS := 120     # collisions are frequent; throttle harder

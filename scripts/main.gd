@@ -16,9 +16,16 @@ var mode: GameMode
 var spawner: SpawnManager
 var next_cfg := {}
 var _reload_timer := Timer.new()  # child node, so it dies with the scene on restart
+var effects := Effects.new()
+var theme := Themes.DEFAULT  # fixed for the whole run
+var _danger := 0.0
+## Praise shown for big merges (resulting level -> text).
+const PRAISE := {5: "GREAT!", 6: "AMAZING!", 7: "LEGENDARY!", 8: "MEGA BONUS!"}
 
 func _ready() -> void:
 	Engine.time_scale = 1.0
+	add_child(effects)
+	theme = GameState.theme_id
 	GameState.reset()
 	mode = _create_mode()
 	mode.main = self
@@ -43,6 +50,8 @@ func _ready() -> void:
 	ui.setup(mode)
 	next_cfg = spawner.next()
 	_load_next()
+	if not GameState.onboarding_done and mode.id in ["classic", "campaign"]:
+		add_child(Onboarding.new())
 
 func _create_mode() -> GameMode:
 	match GameState.mode_id:
@@ -66,7 +75,10 @@ func _load_next() -> void:
 	if GameState.is_over or slingshot.orb != null or not mode.can_launch():
 		_refresh_hud()
 		return
-	slingshot.load_orb(_spawn(next_cfg.level, slingshot.global_position, next_cfg.kind))
+	var o := _spawn(next_cfg.level, slingshot.global_position, next_cfg.kind)
+	slingshot.load_orb(o)
+	_spawn_pop(o)
+	Progress.discover(theme, o.level)
 	next_cfg = spawner.next()
 	ui.set_next(next_cfg)
 	_refresh_hud()
@@ -100,9 +112,17 @@ func undo_launch(snap: Dictionary) -> void:
 	slingshot.load_orb(_spawn(snap.level, slingshot.global_position, snap.kind))
 	ui.set_next(next_cfg)
 
-func _spawn(level: int, pos: Vector2, kind := "") -> Orb:
+## New orb in the slingshot grows in with a little overshoot (draw-only).
+func _spawn_pop(o: Orb) -> void:
+	Audio.play("spawn")
+	if GameState.reduced_motion:
+		return
+	o.pop = 0.0
+	o.create_tween().tween_property(o, "pop", 1.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _spawn(level: int, pos: Vector2, kind := "", obj_theme := "") -> Orb:
 	var o: Orb = ORB_SCENE.instantiate()
-	o.setup(level, kind)
+	o.setup(level, kind, obj_theme if obj_theme != "" else theme)
 	o.global_position = pos
 	o.merge_requested.connect(_on_merge_requested)
 	o.detonated.connect(_on_detonated)
@@ -133,7 +153,7 @@ func _merge(a: Orb, b: Orb) -> void:
 		base = OrbData.MAX_MERGE_BONUS
 	else:
 		base = OrbData.get_level(lvl + 1).points
-		var o := _spawn(lvl + 1, pos)
+		var o := _spawn(lvl + 1, pos, "", a.theme)  # same theme in, same theme out
 		o.landed = true
 		o.linear_velocity = vel
 		# RigidBody2D scale is reset by physics, so the pop is a draw-only scale.
@@ -142,9 +162,11 @@ func _merge(a: Orb, b: Orb) -> void:
 		tw.tween_property(o, "pop", POP_SCALE, 0.08)
 		tw.tween_property(o, "pop", 1.0, 0.1)
 	var pts := GameState.add_merge(base + bonus)
-	_popup("+%d" % pts, pos)
+	_merge_feedback(pos, lvl + 1, pts)
 	Progress.record_merge(lvl + 1, pts, special)
-	Audio.play("merge")
+	Audio.play(Themes.info(a.theme).sound)
+	if lvl < OrbData.MAX_LEVEL:
+		Progress.discover(a.theme, lvl + 1)
 	mode.on_merge(lvl + 1)
 	_refresh_hud()
 
@@ -159,31 +181,29 @@ func explode(pos: Vector2, radius: float, source: Orb) -> void:
 			o.queue_free()
 	if is_instance_valid(source):
 		source.queue_free()
-	_explosion_fx(pos, radius)
+	effects.ring(pos, radius, Color("#FF9A3C"))
+	effects.burst(pos, Color("#FF9A3C"), true)
+	effects.shake(8.0)
+	UX.haptic(40)
 	Audio.play("special")
 	_refresh_hud()
 
-func _explosion_fx(pos: Vector2, radius: float) -> void:
-	var fx := Node2D.new()
-	fx.position = pos
-	fx.draw.connect(func(): fx.draw_circle(Vector2.ZERO, radius, Color(1, 0.6, 0.2, 0.5)))
-	add_child(fx)
-	fx.scale = Vector2.ONE * 0.2
-	var tw := fx.create_tween().set_ignore_time_scale().set_parallel()
-	tw.tween_property(fx, "scale", Vector2.ONE, 0.25)
-	tw.tween_property(fx, "modulate:a", 0.0, 0.35)
-	tw.chain().tween_callback(fx.queue_free)
-
-func _popup(text: String, pos: Vector2) -> void:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 22)
-	l.position = pos - Vector2(20, 20)
-	add_child(l)
-	var tw := l.create_tween().set_ignore_time_scale().set_parallel()
-	tw.tween_property(l, "position:y", l.position.y - 50, 0.7)
-	tw.tween_property(l, "modulate:a", 0.0, 0.7)
-	tw.chain().tween_callback(l.queue_free)
+## Merge juice: particles in the new orb's color, floating points, shake scaled by
+## level, and a ring + praise for big merges. All visual; physics is untouched.
+func _merge_feedback(pos: Vector2, new_level: int, pts: int) -> void:
+	var lvl := mini(new_level, OrbData.MAX_LEVEL)
+	var color: Color = Themes.object(theme, lvl).color
+	if theme == Themes.DEFAULT:
+		color = Cosmetics.orb_color(color)
+	var big := new_level >= 5
+	effects.burst(pos, color, big, Themes.particle_texture(theme))
+	var combo := GameState.combo
+	effects.float_text(pos, "+%d" % pts + (" x%d" % combo if combo >= 2 else ""), Design.GOLD if combo >= 2 else Design.TEXT)
+	effects.shake_for_level(new_level)
+	if big:
+		effects.ring(pos, 40.0 + new_level * 10.0, color.lightened(0.3))
+		effects.float_text(pos + Vector2(0, -50), PRAISE.get(new_level, "GREAT!"), Design.GOLD, 34)
+	UX.haptic(20 if big else 10)
 
 func _process(delta: float) -> void:
 	if GameState.is_over:
@@ -195,14 +215,20 @@ func _physics_process(delta: float) -> void:
 	if GameState.is_over or not mode.danger_line:
 		return
 	var line: float = jar.danger_y()
+	var worst := 0.0
 	for o: Orb in orbs.get_children():
 		if o.landed and not o.freeze and o.global_position.y < line:
 			o.danger_time += delta
+			worst = maxf(worst, o.danger_time / mode.danger_time)
 			if o.danger_time >= mode.danger_time:
 				end_game("GAME OVER")
 				return
 		else:
 			o.danger_time = 0.0
+	if not is_equal_approx(worst, _danger):
+		_danger = worst
+		jar.set_danger(worst)
+		ui.set_danger(worst)
 
 func end_game(reason: String, won := false) -> void:
 	if GameState.is_over:
@@ -239,9 +265,20 @@ func _on_menu() -> void:
 	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file(MENU_SCENE)
 
+## Background: vertical gradient (cosmetic color) with soft bokeh circles and a dot grid.
+## Drawn once; extends past the play field for wider/taller screens.
 func _draw() -> void:
-	draw_rect(Rect2(-200, -200, 800, 1300), Cosmetics.bg_color())
+	if theme != Themes.DEFAULT:
+		Themes.draw_background(self, Rect2(-400, -300, 1190, 1450), theme)
+		return
+	var base := Cosmetics.bg_color()
+	Design.draw_vgradient(self, Rect2(-400, -300, 1190, 1450), base.lightened(0.18), base.darkened(0.35))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 14:
+		draw_circle(Vector2(rng.randf_range(-100, 490), rng.randf_range(0, 844)), rng.randf_range(20, 70),
+				Color(1, 1, 1, 0.025))
 	var dot := Color(1, 1, 1, 0.05)
-	for x in range(0, 400, 26):
-		for y in range(0, 860, 26):
+	for x in range(-390, 790, 26):
+		for y in range(-260, 1120, 26):
 			draw_circle(Vector2(x, y), 1.5, dot)

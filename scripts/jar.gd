@@ -8,6 +8,7 @@ const THICK := 14.0
 const DANGER_OFFSET := 60.0  # danger line distance below jar top
 
 var points := PackedVector2Array()
+var danger := 0.0  # 0..1 progress toward game over; drawn as a filling bar on the line
 
 func _ready() -> void:
 	var hw := WIDTH / 2.0
@@ -33,7 +34,23 @@ func _ready() -> void:
 func danger_y() -> float:
 	return global_position.y + DANGER_OFFSET
 
+func set_danger(v: float) -> void:
+	danger = v
+	queue_redraw()
+
+## Glass jar: soft inner tint, thick rim with a highlight stroke, and the danger line
+## (dashed + warning icon; while an orb is too high, a bar fills toward game over).
 func _draw() -> void:
-	draw_polyline(points, Cosmetics.jar_color(), 4.0, true)
-	draw_dashed_line(Vector2(-WIDTH / 2, DANGER_OFFSET), Vector2(WIDTH / 2, DANGER_OFFSET),
-			Color("#FF4D4D"), 2.0, 8.0)
+	var inner := points.duplicate()
+	draw_colored_polygon(inner, Color(1, 1, 1, 0.04))
+	draw_polyline(points, Color(0, 0, 0, 0.25), 9.0, true)
+	draw_polyline(points, Cosmetics.jar_color(), 5.0, true)
+	var hl := PackedVector2Array([points[0] + Vector2(7, 10), points[1] + Vector2(7, 0)])
+	draw_polyline(hl, Color(1, 1, 1, 0.22), 3.0, true)
+	var y := DANGER_OFFSET
+	var hw := WIDTH / 2 - 6
+	var col := Design.DANGER if danger > 0.0 else Color(Design.DANGER, 0.75)
+	draw_dashed_line(Vector2(-hw, y), Vector2(hw, y), col, 3.0 if danger > 0.0 else 2.0, 9.0)
+	if danger > 0.0:
+		draw_line(Vector2(-hw, y), Vector2(-hw + 2 * hw * danger, y), Design.DANGER, 6.0)
+	Icons.draw(self, "warning", Vector2(-hw - 20, y), 18.0, col)

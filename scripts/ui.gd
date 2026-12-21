@@ -1,4 +1,5 @@
-## In-game HUD, built in code with anchors/containers (portrait, any height).
+## In-game HUD and in-game modals (pause, game over, victory), built from the design system.
+## Layout: containers + anchors inside a safe-area margin, so it fits any portrait size.
 extends CanvasLayer
 
 signal restart_pressed
@@ -6,140 +7,193 @@ signal menu_pressed
 signal next_pressed
 signal powerup_pressed(id: String)
 
+const PU_ICONS := {"undo": "undo", "bomb": "bomb", "slow": "slow", "shuffle": "shuffle"}
+
 var _score := Label.new()
+var _best := Label.new()
 var _time := Label.new()
+var _time_chip: PanelContainer
 var _combo := Label.new()
 var _objective := Label.new()
+var _objective_chip: PanelContainer
+var _danger_chip: PanelContainer
 var _next := Control.new()
 var _next_kind := Label.new()
 var _next_cfg := {"level": 1, "kind": ""}
-var _pause_btn := Button.new()
-var _pause_panel: PanelContainer
-var _panel: PanelContainer
-var _title := Label.new()
-var _result := Label.new()
-var _restart: Button
+var _pause_btn: DrawButton
 var _pu_buttons := {}
-var _stars_row := HBoxContainer.new()
-var _coins := Label.new()
-var _next_btn: Button
 var _toast := Label.new()
+var _toast_box := PanelContainer.new()
+var _theme_label := Label.new()
+var _discovery_box := PanelContainer.new()
+var _discovery_icon := Control.new()
+var _discovery_text := Label.new()
+var _discovery_def := {}
+var _discovery_tw: Tween
+var _modal_layer := Control.new()
+var _pause_modal: Control
+var _end_modal: Control
 var _last_secs := -1
+var _last_combo := 0
+var _mode_has_best := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # must work while the tree is paused
-
-	var root := _full_rect(Control.new())
+	var root := _ignore(Control.new())
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.theme = Design.theme()  # CanvasLayer children do not inherit the window theme
 	add_child(root)
+	var safe := MarginContainer.new()
+	safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var insets := UX.safe_insets(get_viewport())
+	for side in ["left", "right"]:
+		safe.add_theme_constant_override("margin_" + side, Design.S_M)
+	safe.add_theme_constant_override("margin_top", int(Design.S_M + insets.x))
+	safe.add_theme_constant_override("margin_bottom", int(Design.S_M + insets.y))
+	root.add_child(safe)
+	var layout := _ignore(VBoxContainer.new())
+	layout.add_theme_constant_override("separation", Design.S_S)
+	safe.add_child(layout)
 
-	# Score, time, combo, objective: top-centered column.
-	var top := VBoxContainer.new()
-	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.offset_top = 20
-	top.offset_left = 60
-	top.offset_right = -90
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(top)
-	for l: Label in [_score, _time, _combo, _objective]:
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		top.add_child(l)
-	_score.add_theme_font_size_override("font_size", 32)
-	_time.add_theme_font_size_override("font_size", 26)
-	_time.visible = false
-	_combo.add_theme_font_size_override("font_size", 24)
-	_combo.add_theme_color_override("font_color", Color("#FFD23F"))
-	_objective.add_theme_font_size_override("font_size", 13)
-	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-
-	# Pause button: top-left.
-	_pause_btn.text = "II"
-	_pause_btn.custom_minimum_size = Vector2(44, 44)
-	_pause_btn.position = Vector2(10, 16)
+	# --- Top bar: pause | score + best | next ---
+	var top := _ignore(HBoxContainer.new())
+	top.add_theme_constant_override("separation", Design.S_S)
+	layout.add_child(top)
+	_pause_btn = DrawButton.icon("pause", Vector2(56, 56), "", "Pause")
 	_pause_btn.pressed.connect(_set_paused.bind(true))
-	root.add_child(_pause_btn)
-
-	# NEXT preview: top-right corner.
-	var next_box := VBoxContainer.new()
-	next_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	next_box.offset_left = -84
-	next_box.offset_right = -6
-	next_box.offset_top = 12
-	next_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(next_box)
+	top.add_child(_pause_btn)
+	var score_box := _ignore(VBoxContainer.new())
+	score_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	score_box.add_theme_constant_override("separation", -6)
+	top.add_child(score_box)
+	_score.theme_type_variation = "HeroLabel"
+	_score.add_theme_font_size_override("font_size", 40)
+	_best.theme_type_variation = "CaptionLabel"
+	# Current theme indicator (only for non-default themes, to keep the HUD quiet).
+	_theme_label.theme_type_variation = "CaptionLabel"
+	_theme_label.add_theme_font_size_override("font_size", 12)
+	_theme_label.add_theme_color_override("font_color", Color(Themes.info(GameState.theme_id).accent))
+	_theme_label.text = Themes.info(GameState.theme_id).name.to_upper()
+	_theme_label.visible = GameState.theme_id != Themes.DEFAULT
+	for l: Label in [_score, _best, _theme_label]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		score_box.add_child(l)
+	var next_card := PanelContainer.new()
+	next_card.theme_type_variation = "ChipPanel"
+	next_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(next_card)
+	var next_box := _ignore(VBoxContainer.new())
+	next_box.add_theme_constant_override("separation", 0)
+	next_card.add_child(next_box)
 	var next_label := Label.new()
 	next_label.text = "NEXT"
+	next_label.theme_type_variation = "CaptionLabel"
 	next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	next_box.add_child(next_label)
-	_next.custom_minimum_size = Vector2(78, 56)
+	_next.custom_minimum_size = Vector2(60, 48)
+	_next.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_next.draw.connect(_draw_next)
 	next_box.add_child(_next)
+	_next_kind.theme_type_variation = "CaptionLabel"
+	_next_kind.add_theme_color_override("font_color", Design.GOLD)
 	_next_kind.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_next_kind.add_theme_font_size_override("font_size", 12)
-	_next_kind.add_theme_color_override("font_color", Color("#FFE66D"))
+	_next_kind.visible = false
 	next_box.add_child(_next_kind)
 
-	# Power-up bar: bottom-left column, under the slingshot and clear of the jar.
-	var pu_box := VBoxContainer.new()
-	pu_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	pu_box.offset_left = 8
-	pu_box.offset_right = 148
-	pu_box.offset_top = -196
-	pu_box.offset_bottom = -8
-	pu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	root.add_child(pu_box)
+	# --- Info chips: timer, objective, danger warning ---
+	var chips := _ignore(HFlowContainer.new())
+	chips.alignment = FlowContainer.ALIGNMENT_CENTER
+	chips.add_theme_constant_override("h_separation", Design.S_S)
+	chips.add_theme_constant_override("v_separation", Design.S_XS)
+	layout.add_child(chips)
+	_time_chip = _chip(chips, _time)
+	_time.add_theme_font_size_override("font_size", 24)
+	_time_chip.visible = false
+	_objective_chip = _chip(chips, _objective)
+	_objective.add_theme_font_size_override("font_size", Design.CAPTION)
+	_objective_chip.visible = false
+	var danger_label := Label.new()
+	danger_label.text = "! TOO HIGH !"
+	_danger_chip = _chip(chips, danger_label)
+	_danger_chip.add_theme_stylebox_override("panel", _pill(Design.DANGER))
+	_danger_chip.visible = false
+
+	# --- Combo: big, centered, never blocks input ---
+	_combo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combo.theme_type_variation = "TitleLabel"
+	_combo.add_theme_color_override("font_color", Design.GOLD)
+	_combo.add_theme_font_size_override("font_size", 30)
+	layout.add_child(_combo)
+
+	var spacer := _ignore(Control.new())
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_child(spacer)
+
+	# --- Power-ups: 2x2 icon grid bottom-left (under the slingshot, clear of the jar) ---
+	var pu_row := _ignore(HBoxContainer.new())
+	layout.add_child(pu_row)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", Design.S_S)
+	grid.add_theme_constant_override("v_separation", Design.S_S)
+	pu_row.add_child(grid)
 	for id in PowerUps.DATA:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(140, 40)
+		var b := DrawButton.icon(PU_ICONS[id], Vector2(64, 64), "", PowerUps.DATA[id].name)
 		b.pressed.connect(func(): powerup_pressed.emit(id))
-		pu_box.add_child(b)
+		grid.add_child(b)
 		_pu_buttons[id] = b
 
-	# Pause and end panels: centered.
-	_pause_panel = _make_panel(root, [_label("PAUSED"),
-			_button("Resume", _set_paused.bind(false)),
-			_button("Restart", _on_restart), _button("Menu", _on_menu)])
-	_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_font_size_override("font_size", 24)
-	_restart = _button("Restart", _on_restart)
-	_next_btn = _button("Next Level", func(): next_pressed.emit())
-	_stars_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	for i in 3:
-		var s := _label("★")
-		s.add_theme_font_size_override("font_size", 44)
-		s.pivot_offset = Vector2(16, 28)
-		_stars_row.add_child(s)
-	_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_coins.add_theme_color_override("font_color", Color("#FFD23F"))
-	_panel = _make_panel(root, [_title, _stars_row, _result, _coins, _next_btn, _restart,
-			_button("Menu", _on_menu)])
+	# --- Achievement toast: slides down from the top ---
+	_toast_box.add_theme_stylebox_override("panel", _pill(Design.GOLD))
+	_toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast_box.position.y = -90
+	_toast.add_theme_color_override("font_color", Design.OUTLINE)
+	_toast_box.add_child(_toast)
+	root.add_child(_toast_box)
 
-	# Achievement toast: slides in at the top.
-	_toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_toast.offset_top = -60
-	_toast.custom_minimum_size = Vector2(0, 48)
-	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#FFD23F")
-	_toast.add_theme_stylebox_override("normal", sb)
-	_toast.add_theme_color_override("font_color", Color("#1B1446"))
-	root.add_child(_toast)
-	Progress.achievement_unlocked.connect(_on_achievement)
+	# --- Discovery card: new collection object pops in under the top bar ---
+	_discovery_box.add_theme_stylebox_override("panel", _pill(Design.MODAL))
+	_discovery_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_discovery_box.visible = false
+	var drow := HBoxContainer.new()
+	drow.add_theme_constant_override("separation", Design.S_S)
+	_discovery_icon.custom_minimum_size = Vector2(52, 52)
+	_discovery_icon.draw.connect(func():
+		if not _discovery_def.is_empty():
+			Orb.draw_orb(_discovery_icon, _discovery_icon.size / 2.0, 20, _discovery_def.level, "", _discovery_def.theme))
+	drow.add_child(_discovery_icon)
+	_discovery_text.add_theme_font_size_override("font_size", Design.BODY)
+	drow.add_child(_discovery_text)
+	_discovery_box.add_child(drow)
+	root.add_child(_discovery_box)
+
+	_modal_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_modal_layer)
 
 	# Bound methods are auto-disconnected when this node is freed on restart.
 	GameState.score_changed.connect(_on_score)
 	GameState.combo_changed.connect(_on_combo)
 	GameState.game_over.connect(_on_game_over)
+	Progress.achievement_unlocked.connect(_on_achievement)
+	Progress.object_discovered.connect(_on_discovered)
 	_on_score(GameState.score)
 	_on_combo(GameState.combo)
 
 func setup(mode: GameMode) -> void:
-	_time.visible = mode.hud_time() >= 0.0
+	_time_chip.visible = mode.hud_time() >= 0.0
+	_mode_has_best = GameState.bests.has(GameState.mode_id)
+	_best.visible = _mode_has_best
+	_best.text = "BEST %d" % GameState.best
 
 func set_next(cfg: Dictionary) -> void:
 	_next_cfg = cfg
-	_next_kind.text = OrbData.SPECIALS[cfg.kind].name if cfg.kind != "" else ""
+	_next_kind.text = OrbData.SPECIALS[cfg.kind].name.to_upper() if cfg.kind != "" else ""
+	_next_kind.visible = cfg.kind != ""
 	_next.queue_redraw()
 
 func set_time(seconds: float, warn_at: float) -> void:
@@ -151,119 +205,293 @@ func set_time(seconds: float, warn_at: float) -> void:
 	_last_secs = secs
 	_time.text = "%d:%02d" % [secs / 60, secs % 60]
 	var warn := seconds <= warn_at
-	_time.add_theme_color_override("font_color", Color("#FF4D4D") if warn else Color.WHITE)
-	if warn:
-		_time.pivot_offset = _time.size / 2.0
-		_time.scale = Vector2.ONE * 1.25
-		create_tween().tween_property(_time, "scale", Vector2.ONE, 0.3)
+	_time_chip.add_theme_stylebox_override("panel", _pill(Design.DANGER if warn else Color(0, 0, 0, 0.28)))
+	if warn and not GameState.reduced_motion:
+		_time_chip.pivot_offset = _time_chip.size / 2.0
+		_time_chip.scale = Vector2.ONE * 1.15
+		create_tween().tween_property(_time_chip, "scale", Vector2.ONE, 0.3)
 
 func set_objective(text: String) -> void:
 	_objective.text = text
-	_objective.visible = text != ""
+	_objective_chip.visible = text != ""
+
+## Danger is shown with a text chip (not color alone) plus the filling bar on the jar line.
+func set_danger(ratio: float) -> void:
+	var on := ratio > 0.0
+	if on != _danger_chip.visible:
+		_danger_chip.visible = on
+		if on:
+			UX.pop_in(_danger_chip, 0.0, 0.7)
 
 func refresh_powerups(pm: PowerUps) -> void:
 	for id in _pu_buttons:
-		var b: Button = _pu_buttons[id]
+		var b: DrawButton = _pu_buttons[id]
 		var aiming: bool = id == "bomb" and pm.targeting
-		b.text = "Cancel bomb" if aiming else "%s  x%d" % [PowerUps.DATA[id].name, pm.uses_left(id)]
-		b.disabled = not aiming and not pm.can_use(id)
 		b.visible = pm.is_allowed(id)
+		b.disabled = not aiming and not pm.can_use(id)
+		b.theme_type_variation = "PrimaryButton" if aiming else ""
+		b.tooltip_text = "Cancel bomb" if aiming else PowerUps.DATA[id].name
+		b.set_badge(pm.uses_left(id))
 
 func is_game_over_visible() -> bool:
-	return _panel.visible
+	return is_instance_valid(_end_modal)
 
 func is_paused_visible() -> bool:
-	return _pause_panel.visible
+	return is_instance_valid(_pause_modal)
+
+func _draw_next() -> void:
+	var r: float = minf(OrbData.get_level(_next_cfg.level).radius * 0.75, 22.0)
+	Orb.draw_orb(_next, _next.size / 2.0, r, _next_cfg.level, _next_cfg.kind, GameState.theme_id)
+
+func _on_score(s: int) -> void:
+	_score.text = str(s)
+	if _mode_has_best and s >= GameState.best and s > 0:
+		_best.text = "BEST %d" % s
+	if s > 0 and not GameState.reduced_motion:
+		_score.pivot_offset = _score.size / 2.0
+		var tw := _score.create_tween()
+		tw.tween_property(_score, "scale", Vector2.ONE * 1.15, 0.06)
+		tw.tween_property(_score, "scale", Vector2.ONE, 0.12)
+
+## Combo grows with the chain; its color changes each step (the number carries the meaning).
+func _on_combo(c: int) -> void:
+	_combo.text = "COMBO x%d!" % c if c >= 2 else ""
+	if c >= 2 and c != _last_combo:
+		_combo.add_theme_color_override("font_color", [Design.GOLD, Design.PRIMARY, Design.SUCCESS][c % 3])
+		if not GameState.reduced_motion:
+			_combo.pivot_offset = _combo.size / 2.0
+			var tw := _combo.create_tween()
+			tw.tween_property(_combo, "scale", Vector2.ONE * (1.2 + 0.05 * mini(c, 6)), 0.08)
+			tw.parallel().tween_property(_combo, "rotation", 0.06 * (1 if c % 2 else -1), 0.08)
+			tw.tween_property(_combo, "scale", Vector2.ONE, 0.15)
+			tw.parallel().tween_property(_combo, "rotation", 0.0, 0.15)
+	_last_combo = c
+
+func _on_achievement(def: Dictionary) -> void:
+	_toast.text = "★ %s   +%d coins" % [def.name, def.coins]
+	Audio.play("reward")
+	_toast_box.reset_size()
+	_toast_box.position.x = (get_viewport().get_visible_rect().size.x - _toast_box.size.x) / 2.0
+	var tw := create_tween()
+	tw.tween_property(_toast_box, "position:y", 12.0 + UX.safe_insets(get_viewport()).x, 0.3) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.2)
+	tw.tween_property(_toast_box, "position:y", -90.0, 0.25)
+
+## "NEW! Pineapple": the collection object pops in, then fades away.
+func _on_discovered(def: Dictionary) -> void:
+	_discovery_def = def
+	_discovery_text.text = "NEW!  %s" % def.name
+	_discovery_icon.queue_redraw()
+	Audio.play("discover")
+	_discovery_box.visible = true
+	_discovery_box.modulate.a = 1.0
+	_discovery_box.reset_size()
+	var vw := get_viewport().get_visible_rect().size.x
+	_discovery_box.position = Vector2((vw - _discovery_box.size.x) / 2.0, 205.0 + UX.safe_insets(get_viewport()).x)
+	_discovery_box.pivot_offset = _discovery_box.size / 2.0
+	if _discovery_tw:
+		_discovery_tw.kill()
+	_discovery_tw = create_tween()
+	if not GameState.reduced_motion:
+		_discovery_box.scale = Vector2.ONE * 0.5
+		_discovery_tw.tween_property(_discovery_box, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_discovery_tw.tween_interval(1.6)
+	_discovery_tw.tween_property(_discovery_box, "modulate:a", 0.0, 0.3)
+	_discovery_tw.tween_callback(func(): _discovery_box.visible = false)
+
+# --- Pause -------------------------------------------------------------------------
 
 func _set_paused(on: bool) -> void:
 	if GameState.is_over:
 		return
 	get_tree().paused = on
-	_pause_panel.visible = on
+	if on and not is_instance_valid(_pause_modal):
+		var box := _modal("PAUSED", Design.SECONDARY)
+		box.add_child(_wide_button("Resume", "PrimaryButton", _set_paused.bind(false)))
+		var row := _icon_row(box)
+		_add_icon_button(row, "replay", "Restart", "", _on_restart)
+		_add_icon_button(row, "home", "Menu", "", _on_menu)
+		var snd := CheckButton.new()
+		snd.text = "Sound"
+		snd.button_pressed = not GameState.muted
+		snd.toggled.connect(func(v): Audio.set_muted(not v))
+		box.add_child(snd)
+		_pause_modal = box.get_meta("modal")
+	elif not on and is_instance_valid(_pause_modal):
+		var m := _pause_modal
+		_pause_modal = null
+		UX.pop_out(m, m.queue_free)
 
-func _draw_next() -> void:
-	var r: float = OrbData.get_level(_next_cfg.level).radius * 0.7
-	Orb.draw_orb(_next, _next.size / 2.0, r, _next_cfg.level, _next_cfg.kind)
+# --- End screens ---------------------------------------------------------------------
 
-func _on_score(s: int) -> void:
-	_score.text = str(s)
-
-func _on_combo(c: int) -> void:
-	_combo.text = "COMBO x%d!" % c if c >= 2 else ""
-
+## One builder, three flavors: victory (stars, coins, next) · challenge complete ·
+## game over / level failed. Every button maps to a real action.
 func _on_game_over(s: int, b: int) -> void:
-	_title.text = GameState.end_reason if GameState.end_reason != "" else "GAME OVER"
-	_result.text = "Score: %d" % s
-	if GameState.bests.has(GameState.mode_id):
-		_result.text += "\nBest: %d" % b
-	var info := GameState.end_info
-	_stars_row.visible = info.has("stars")
-	_coins.text = "+%d Merge Coins" % info.coins if info.get("coins", 0) > 0 else ""
-	_coins.visible = _coins.text != ""
-	_next_btn.visible = info.get("next_id", "") != ""
-	_pause_panel.visible = false
+	if is_instance_valid(_pause_modal):
+		_pause_modal.queue_free()
 	_pause_btn.disabled = true
-	_panel.visible = true
-	if info.has("stars"):
-		_animate_stars(info.stars)
+	var info := GameState.end_info
+	var campaign := GameState.mode_id == "campaign"
+	var won := GameState.end_reason.ends_with("COMPLETE!")
+	var title: String = GameState.end_reason if GameState.end_reason != "" else "GAME OVER"
+	if campaign and not won:
+		title = "LEVEL FAILED"
+	var box := _modal(title, Design.SUCCESS.darkened(0.15) if won else Design.PRIMARY)
+	if campaign:
+		box.add_child(_stars(info.get("stars", 0)))
+	var stats := VBoxContainer.new()
+	box.add_child(stats)
+	_stat(stats, "Score", str(s), "star")
+	if _mode_has_best:
+		_stat(stats, "Best", str(b) + ("  NEW!" if s >= b and s > 0 else ""), "trophy")
+	if info.get("coins", 0) > 0:
+		var coin_l := _stat(stats, "Coins", "+0", "coin")
+		UX.count_up(coin_l, info.coins, "+%d")
+		Audio.play("coin")
+	# Integration point for a future optional reward action (e.g. "double coins").
+	var row := _icon_row(box)
+	_add_icon_button(row, "map" if campaign else "home", "Map" if campaign else "Menu", "", _on_menu)
+	_add_icon_button(row, "replay", "Retry", "", _on_restart)
+	if info.get("next_id", "") != "":
+		_add_icon_button(row, "next", "Next", "PrimaryButton", func(): next_pressed.emit())
+	_end_modal = box.get_meta("modal")
 
-## Earned stars pop in one after another; missing ones stay dim.
-func _animate_stars(count: int) -> void:
-	var tw := create_tween()
+## Three stars pop in one by one with a sound; unearned ones stay as outlines.
+func _stars(count: int) -> Control:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", Design.S_S)
 	for i in 3:
-		var s: Label = _stars_row.get_child(i)
-		s.modulate = Color(1, 1, 1, 0.2)
-		if i < count:
-			s.scale = Vector2.ZERO
-			tw.tween_callback(func(): s.modulate = Color("#FFD23F"))
-			tw.tween_property(s, "scale", Vector2.ONE * 1.3, 0.15)
-			tw.tween_property(s, "scale", Vector2.ONE, 0.1)
-
-func _on_achievement(def: Dictionary) -> void:
-	_toast.text = "Achievement: %s  +%d coins" % [def.name, def.coins]
-	var tw := create_tween()
-	tw.tween_property(_toast, "offset_top", 0.0, 0.25)
-	tw.tween_interval(2.0)
-	tw.tween_property(_toast, "offset_top", -60.0, 0.25)
+		var st := Control.new()
+		st.custom_minimum_size = Vector2(80, 80) if i == 1 else Vector2(62, 62)
+		st.size_flags_vertical = Control.SIZE_SHRINK_END
+		var earned := i < count
+		st.draw.connect(func():
+			var c := st.size / 2.0
+			var s := st.size.x
+			if earned:
+				st.draw_colored_polygon(Icons.star_points(c + Vector2(0, 3), s * 0.48, s * 0.21), Design.GOLD.darkened(0.35))
+				Icons.draw(st, "star", c, s, Design.GOLD)
+				st.draw_colored_polygon(Icons.star_points(c + Vector2(-s * 0.1, -s * 0.12), s * 0.12, s * 0.05), Color(1, 1, 1, 0.75))
+			else:
+				Icons.draw(st, "star", c, s, Color(1, 1, 1, 0.12))
+				Icons.draw(st, "star_empty", c, s, Color(1, 1, 1, 0.5)))
+		row.add_child(st)
+		if earned:
+			UX.pop_in(st, 0.25 + 0.25 * i, 0.2)
+			get_tree().create_timer(0.3 + 0.25 * i, true, false, true).timeout.connect(func(): Audio.play("star"))
+	return row
 
 func _on_restart() -> void:
-	_restart.disabled = true  # one restart per click
 	restart_pressed.emit()
 
 func _on_menu() -> void:
 	menu_pressed.emit()
 
-# --- small builders ---
+# --- builders ---------------------------------------------------------------------
 
-func _full_rect(c: Control) -> Control:
-	c.set_anchors_preset(Control.PRESET_FULL_RECT)
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE  # let touches reach the slingshot
-	return c
+## Dimmed scrim + framed modal with a pill ribbon title. Returns the content box;
+## the modal root is stored in its "modal" meta.
+func _modal(title: String, ribbon: Color) -> VBoxContainer:
+	var scrim := ColorRect.new()
+	scrim.color = Design.SCRIM
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal_layer.add_child(scrim)
+	UX.fade_in(scrim, 0.15)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.add_child(center)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", -22)
+	center.add_child(stack)
+	var ribbon_box := PanelContainer.new()
+	var rs := _pill(ribbon)
+	rs.border_width_bottom = 5
+	rs.border_color = ribbon.darkened(0.3)
+	rs.content_margin_left = 28
+	rs.content_margin_right = 28
+	ribbon_box.add_theme_stylebox_override("panel", rs)
+	ribbon_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ribbon_box.z_index = 1
+	var t := Label.new()
+	t.text = title
+	t.theme_type_variation = "TitleLabel"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ribbon_box.add_child(t)
+	stack.add_child(ribbon_box)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "ModalPanel"
+	panel.custom_minimum_size = Vector2(300, 0)
+	stack.add_child(panel)
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_top", 16)
+	panel.add_child(pad)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", Design.S_M)
+	pad.add_child(box)
+	UX.pop_in(stack, 0.05)
+	box.set_meta("modal", scrim)
+	return box
 
-func _label(text: String) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 24)
-	return l
+func _pill(color: Color) -> StyleBoxFlat:
+	var sb := Design.flat(color, Design.R_PILL, Design.SHADOW_1 if color.a > 0.9 else [])
+	sb.content_margin_left = Design.S_M
+	sb.content_margin_right = Design.S_M
+	sb.content_margin_top = Design.S_XS
+	sb.content_margin_bottom = Design.S_XS + 2
+	return sb
 
-func _button(text: String, cb: Callable) -> Button:
+func _icon_row(box: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", Design.S_M)
+	box.add_child(row)
+	return row
+
+func _add_icon_button(row: Control, icon: String, caption: String, variation: String, cb: Callable) -> void:
+	var b := DrawButton.icon(icon, Vector2(76, 76), variation, caption)
+	b.pressed.connect(cb)
+	row.add_child(b)
+
+func _wide_button(text: String, variation: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(0, 44)
+	b.theme_type_variation = variation
+	b.custom_minimum_size = Vector2(0, 60)
 	b.pressed.connect(cb)
 	return b
 
-func _make_panel(root: Control, items: Array) -> PanelContainer:
-	var center := _full_rect(CenterContainer.new())
-	root.add_child(center)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(230, 0)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	for it in items:
-		box.add_child(it)
-	panel.add_child(box)
-	panel.visible = false
-	center.add_child(panel)
-	return panel
+## Icon + name + value row. Returns the value label.
+func _stat(parent: Control, name: String, value: String, icon: String) -> Label:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", Design.S_S)
+	var ic := Control.new()
+	ic.custom_minimum_size = Vector2(28, 28)
+	ic.draw.connect(func(): Icons.draw(ic, icon, ic.size / 2.0, 24, Design.GOLD))
+	row.add_child(ic)
+	var n := Label.new()
+	n.text = name
+	n.theme_type_variation = "CaptionLabel"
+	n.add_theme_font_size_override("font_size", Design.BODY)
+	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(n)
+	var v := Label.new()
+	v.text = value
+	v.add_theme_font_size_override("font_size", 22)
+	row.add_child(v)
+	parent.add_child(row)
+	return v
+
+func _chip(parent: Control, content: Label) -> PanelContainer:
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", _pill(Color(0, 0, 0, 0.28)))
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chip.add_child(content)
+	parent.add_child(chip)
+	return chip
+
+func _ignore(c: Control) -> Control:
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
