@@ -232,10 +232,11 @@ func refresh_powerups(pm: PowerUps) -> void:
 		var b: DrawButton = _pu_buttons[id]
 		var aiming: bool = id == "bomb" and pm.targeting
 		b.visible = pm.is_allowed(id)
-		b.disabled = not aiming and not pm.can_use(id)
+		var by_ad := pm.can_watch_for(id)
+		b.disabled = not aiming and not pm.can_use(id) and not by_ad
 		b.theme_type_variation = "PrimaryButton" if aiming else ""
-		b.tooltip_text = "Cancel bomb" if aiming else PowerUps.DATA[id].name
-		b.set_badge(pm.uses_left(id))
+		b.tooltip_text = "Cancel bomb" if aiming else ("Watch an ad for +1 " if by_ad else "") + PowerUps.DATA[id].name
+		b.set_badge(DrawButton.AD_BADGE if by_ad else pm.uses_left(id))
 
 func is_game_over_visible() -> bool:
 	return is_instance_valid(_end_modal)

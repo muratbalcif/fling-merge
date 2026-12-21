@@ -36,11 +36,17 @@ static func icon(icon_name: String, min_size: Vector2, variation := "", caption 
 			var f := Design.bold_font()
 			ci.draw_string(f, Vector2(0, sz.y * 0.82 + down), caption, HORIZONTAL_ALIGNMENT_CENTER, sz.x, Design.CAPTION - 2, col)
 		var badge: int = b.get_meta("badge")
-		if badge >= 0:
+		if badge == AD_BADGE:  # "watch an ad for one more"
+			var bc := Vector2(sz.x - 12, 10)
+			ci.draw_circle(bc, 13, Design.GOLD)
+			ci.draw_string(Design.bold_font(), bc + Vector2(-13, 4), "AD", HORIZONTAL_ALIGNMENT_CENTER, 26, 11, Design.BG_BOTTOM)
+		elif badge >= 0:
 			var bc := Vector2(sz.x - 10, 10)
 			ci.draw_circle(bc, 11, Design.PRIMARY if badge > 0 else Design.OUTLINE)
 			ci.draw_string(Design.bold_font(), bc + Vector2(-11, 5), str(badge), HORIZONTAL_ALIGNMENT_CENTER, 22, 13, Design.TEXT)
 	return b
+
+const AD_BADGE := -2
 
 func set_badge(n: int) -> void:
 	set_meta("badge", n)

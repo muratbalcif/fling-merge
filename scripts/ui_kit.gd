@@ -32,6 +32,7 @@ static func button(text: String, cb: Callable, height := 56, variation := "") ->
 	b.text = text
 	b.theme_type_variation = variation
 	b.custom_minimum_size = Vector2(0, height)
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # long labels wrap instead of widening the page
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(cb)
 	return b

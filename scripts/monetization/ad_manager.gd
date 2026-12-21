@@ -50,7 +50,17 @@ func start() -> void:
 		return
 	provider.initialize(consent.ad_options())
 
+## Debug builds only: ad lifecycle lines in user://ad_debug.log (readable from the device).
+func _dbg(msg: String) -> void:
+	if not OS.is_debug_build() or OS.has_feature("editor"):
+		return
+	var f := FileAccess.open("user://ad_debug.log", FileAccess.READ_WRITE if FileAccess.file_exists("user://ad_debug.log") else FileAccess.WRITE)
+	if f:
+		f.seek_end()
+		f.store_line("%s %s" % [Time.get_time_string_from_system(), msg])
+
 func _on_initialized(ok: bool) -> void:
+	_dbg("init ok=%s provider=%s" % [ok, provider.provider_name()])
 	sdk_ready = ok
 	if ok:
 		preload_ads()
@@ -70,13 +80,16 @@ func _load(format: String) -> void:
 	if unit == "" and provider.provider_name() != "mock":
 		return  # no ad unit configured for this platform
 	_loading[format] = true
+	_dbg("load %s unit=%s" % [format, unit])
 	provider.load_ad(format, unit)
 
 func _on_loaded(format: String) -> void:
+	_dbg("loaded " + format)
 	_loading[format] = false
 	availability_changed.emit()
 
 func _on_load_failed(format: String, _error: String) -> void:
+	_dbg("load_failed %s: %s" % [format, _error])
 	_loading[format] = false
 	availability_changed.emit()
 	if is_inside_tree():  # no-fill / network: try again later, quietly

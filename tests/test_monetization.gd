@@ -98,22 +98,37 @@ func test_double_level_coins_once() -> void:
 	await _settle()
 	check(pr.coins - after_win == gs.end_info.coins, "double granted twice")
 
+func test_powerup_refill_by_ad() -> void:
+	await _settle()
+	gs.powerups["slow"] = 0
+	var pu: PowerUps = main.powerups
+	check(pu.can_watch_for("slow") and not pu.can_use("slow"), "ad refill not offered when out of stock")
+	check(pu.use("slow"), "ad refill did not start")
+	await _settle()
+	check(not tree.paused and pu.used.get("slow", 0) == 1 and gs.powerups["slow"] == 0, "refilled power-up not used once")
+	_ads().complete = false
+	gs.powerups["bomb"] = 0
+	pu.use("bomb")
+	await _settle()
+	check(gs.powerups["bomb"] == 0 and not pu.targeting and not tree.paused, "cancelled ad gave a power-up")
+	Engine.time_scale = 1.0
+
 func test_interstitial_frequency_cap() -> void:
 	MonetizationConfig.set_value("launch_grace_seconds", 0)
 	MonetizationConfig.set_value("minimum_interstitial_interval", 0)
 	await _settle()
 	var ads: AdManager = _m().ads
-	for i in 2:
+	for i in 3:
 		ads.note_level_completed()
-	check(not ads.interstitial_allowed(), "interstitial before 3 levels")
+	check(not ads.interstitial_allowed(), "interstitial before 4 games")
 	ads.note_level_completed()
-	check(ads.interstitial_allowed(), "interstitial not allowed after 3 levels")
+	check(ads.interstitial_allowed(), "interstitial not allowed after 4 games")
 	check(not ads.interstitial_allowed(false), "interstitial allowed while a modal/gameplay is active")
 	check(ads.maybe_show_interstitial("t"), "interstitial did not show")
 	await _settle()
 	check(ads.levels_since_interstitial == 0 and not ads.interstitial_allowed(), "cap not reset after showing")
 	MonetizationConfig.set_value("minimum_interstitial_interval", 180)
-	for i in 3:
+	for i in 4:
 		ads.note_level_completed()
 	await _settle()
 	check(not ads.interstitial_allowed(), "minimum interval ignored")

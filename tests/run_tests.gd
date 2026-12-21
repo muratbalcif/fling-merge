@@ -15,6 +15,7 @@ func _initialize() -> void:
 	gs.save_path = TEST_SAVE
 	root.get_node("Progress").save_path = TEST_PROGRESS  # never touch the player's real progress
 	root.get_node("Monetization").save_path = TEST_SHOP
+	load("res://scripts/menu.gd")._launched = true  # tests open the menu, not the auto-started game
 	var failed := 0
 	for path in SUITES:
 		print("== ", path)

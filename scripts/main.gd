@@ -44,6 +44,7 @@ func _ready() -> void:
 	slingshot.launched.connect(_on_launched)
 	powerups.setup(self)
 	powerups.changed.connect(_refresh_hud)
+	Monetization.ads.availability_changed.connect(_refresh_hud)
 	ui.restart_pressed.connect(_on_restart)
 	ui.menu_pressed.connect(_on_menu)
 	ui.next_pressed.connect(_on_next_level)
@@ -242,8 +243,8 @@ func end_game(reason: String, won := false) -> void:
 		GameState.end_info = mode.on_won()
 		# Unique per completion, so the "double coins" ad reward can be granted once.
 		GameState.end_info["completion_id"] = "%s:%d" % [GameState.challenge_id, Time.get_ticks_usec()]
-		if mode.id == "campaign":
-			Monetization.ads.note_level_completed()
+	if continues_used == 0:  # a revived game counts once
+		Monetization.ads.note_level_completed()
 	GameState.trigger_game_over()
 	Progress.record_game()
 	Audio.play("challenge_complete" if won else "game_over")
@@ -254,6 +255,8 @@ func _refresh_hud() -> void:
 	ui.refresh_powerups(powerups)
 
 func _on_restart() -> void:
+	if GameState.is_over:
+		await _break_interstitial()
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	get_tree().reload_current_scene()
@@ -265,12 +268,14 @@ func _on_next_level() -> void:
 		return
 	await _break_interstitial()
 	GameState.start("campaign", next, Levels.get_by_id(next).difficulty)
-	_on_restart()
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	get_tree().reload_current_scene()
 
-## Natural break after a completed campaign level: an interstitial may show here (frequency
-## capped, never during play, never with Remove Ads). The flow continues either way.
+## Natural break after a finished game: an interstitial may show here (one per 4 games,
+## never during play, never with Remove Ads). The flow continues either way.
 func _break_interstitial() -> void:
-	if mode.id != "campaign" or not GameState.end_reason.ends_with("COMPLETE!"):
+	if not GameState.is_over:
 		return
 	ui.close_modals()
 	if Monetization.ads.maybe_show_interstitial("level_complete"):

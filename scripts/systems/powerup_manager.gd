@@ -57,6 +57,8 @@ func use(id: String) -> bool:
 	if id == "bomb" and targeting:
 		_set_targeting(false)  # pressing again cancels aiming
 		return true
+	if can_watch_for(id):
+		return _watch_for(id)
 	if not can_use(id):
 		return false
 	match id:
@@ -74,6 +76,27 @@ func use(id: String) -> bool:
 				return false
 	_consume(id)
 	return true
+
+## Out of stock but still usable this game: an optional rewarded ad gives +1.
+func can_watch_for(id: String) -> bool:
+	return not GameState.is_over and is_allowed(id) and count(id) <= 0 \
+			and used.get(id, 0) < DATA[id].per_game and Monetization.ads.rewarded_available()
+
+## Game pauses during the ad; the power-up is granted (and used) only after the SDK reward.
+func _watch_for(id: String) -> bool:
+	var event := "ad_powerup_refill:%s:%d" % [id, Time.get_ticks_usec()]
+	var tree := get_tree()
+	tree.paused = true
+	var ok := Monetization.offer_rewarded("powerup_" + id,
+			func(): RewardManager.grant_ad_reward(event, {id: 1}),
+			func(earned: bool):
+				tree.paused = false
+				changed.emit()
+				if earned:
+					use(id))
+	if not ok:
+		tree.paused = false
+	return ok
 
 func _consume(id: String) -> void:
 	GameState.powerups[id] = count(id) - 1

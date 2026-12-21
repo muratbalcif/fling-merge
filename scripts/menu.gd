@@ -19,6 +19,7 @@ var _touch_travel := 0.0
 var _dragging := false
 var _swallow_release := false
 var _velocity := 0.0
+static var _launched := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -37,6 +38,10 @@ func _ready() -> void:
 	Monetization.store.products_updated.connect(_refresh_store_pages)
 	Monetization.entitlements_changed.connect(_refresh_store_pages)
 	Monetization.ads.availability_changed.connect(_refresh_store_pages)
+	if not _launched:  # app launch goes straight into a Classic game; the menu is one tap away
+		_launched = true
+		_start.call_deferred("classic", "")
+		return
 	var start: String = GameState.return_page if GameState.return_page in PAGES else "home"
 	GameState.return_page = ""
 	show_page(start)
@@ -79,7 +84,7 @@ func _process(delta: float) -> void:
 	_scroll.scroll_vertical += int(_velocity * delta)
 	_velocity = lerpf(_velocity, 0.0, minf(1.0, 5.0 * delta))
 
-func show_page(page: String) -> void:
+func show_page(page: String, animate := true) -> void:
 	current_page = page
 	_close_popup()
 	if is_instance_valid(_page):
@@ -92,7 +97,15 @@ func show_page(page: String) -> void:
 	_scroll.scroll_vertical = 0
 	_velocity = 0.0
 	call("_build_" + page)
-	UX.page_in(_page)
+	if animate:
+		UX.page_in(_page)
+
+## Rebuilds the open page in place (no animation, same scroll position).
+func _rebuild_page() -> void:
+	var y := _scroll.scroll_vertical
+	show_page(current_page, false)
+	await get_tree().process_frame
+	_scroll.scroll_vertical = y
 
 func _home() -> void:
 	show_page("home")
@@ -545,7 +558,7 @@ func _build_themes() -> void:
 			GameState.theme_id = id
 			GameState.save_stats()
 			Audio.play("reward")
-			show_page("themes"), 52, "" if chosen else "PrimaryButton")
+			_rebuild_page(), 52, "" if chosen else "PrimaryButton")
 		b.disabled = chosen
 		box.add_child(b)
 
@@ -676,7 +689,9 @@ func _product_row(parent: Control, id: String, icon: String) -> void:
 	row.add_child(UIKit.icon(icon, 30))
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_child(UIKit.label(p.name, UIKit.SIZE_BODY, Design.TEXT, false))
+	var n := UIKit.label(p.name, UIKit.SIZE_BODY, Design.TEXT, false)
+	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(n)
 	var d := UIKit.label(p.description, 12, UIKit.DIM, false)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(d)
@@ -687,7 +702,8 @@ func _product_row(parent: Control, id: String, icon: String) -> void:
 ## Price button: the store's own price text, ownership, busy and unavailable states.
 func _buy_button(id: String) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(112, 48)
+	b.custom_minimum_size = Vector2(96, 48)
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var st := Monetization.store
 	if st.owns(id) or (id.begins_with("premium_") and Monetization.theme_unlocked(MonetizationConfig.product(id).grant.theme)):
 		b.text = "✓ Owned"
@@ -734,10 +750,7 @@ func _on_restore_result(ok: bool, count: int) -> void:
 ## Rebuild the open store-related page, keeping the scroll position.
 func _refresh_store_pages() -> void:
 	if current_page in ["shop", "remove_ads", "themes", "missions", "settings"] and not is_instance_valid(_popup):
-		var y := _scroll.scroll_vertical
-		show_page(current_page)
-		await get_tree().process_frame
-		_scroll.scroll_vertical = y
+		_rebuild_page()
 
 # --- Remove Ads -----------------------------------------------------------------------------
 
@@ -795,7 +808,7 @@ func _theme_unlock_row(box: Control, id: String) -> void:
 	var coin_b := UIKit.button("Unlock ● %d" % price, func():
 		if Monetization.unlock_theme_with_coins(id):
 			Audio.play("reward")
-		show_page("themes"), 52, "GoldButton")
+		_rebuild_page(), 52, "GoldButton")
 	coin_b.disabled = Progress.coins < price
 	row.add_child(coin_b)
 	var buy := _buy_button("premium_%s_theme" % id)

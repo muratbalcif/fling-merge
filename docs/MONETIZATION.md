@@ -104,6 +104,8 @@ Restore Purchases (personalized-ads toggle only appears if `child_directed=false
 
 1. **AdMob**: create the app (Android + iOS) and rewarded + interstitial units. Put the IDs in
    `config/monetization.production.cfg` (copy from `.example`, gitignored). Never commit them.
+   Every export preset must set **Resources → Filters to export non-resource files** to
+   `config/*.cfg`, or the game ships without its ad units and shows no ads.
 2. **Plugin**: pick a maintained Godot 4.x AdMob plugin that supports the project's Godot
    version, review its source, install it, and map its real API in `admob_provider.gd`
    (set `IMPLEMENTED := true` only after device testing). Record plugin + SDK versions here.
