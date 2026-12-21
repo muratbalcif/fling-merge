@@ -17,6 +17,9 @@ general/android/enabled=false
 config/name="Fling Merge"
 run/main_scene="res://scenes/Splash.tscn"
 config/features=PackedStringArray("4.7")
+boot_splash/bg_color=Color(0.105882, 0.0784314, 0.27451, 1)
+boot_splash/show_image=false
+boot_splash/image="res://assets/boot_blank.png"
 
 [autoload]
 

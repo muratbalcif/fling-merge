@@ -5,8 +5,8 @@ extends Control
 
 const MENU_SCENE := "res://scenes/Menu.tscn"
 const INTRO_SCENE := "res://scenes/Intro.tscn"
-const MIN_SECONDS := 2.0
-const MAX_SECONDS := 6.0  # stop waiting for the background load; change_scene loads it anyway
+const MIN_SECONDS := 1.0
+const MAX_SECONDS := 3.0  # stop waiting for the background load; change_scene loads it anyway
 const LEVELS := [1, 2, 3, 4, 7]  # fruit: strawberry, grapes, orange, apple, watermelon
 
 var _elapsed := 0.0
@@ -55,9 +55,9 @@ func _ready() -> void:
 		d.y = -420.0
 		d.rot = randf_range(-0.6, 0.6)
 		var td := create_tween().set_parallel()
-		td.tween_method(func(v): d.y = v; _art.queue_redraw(), -420.0, 0.0, 0.6) \
-				.set_delay(0.25 + i * 0.12).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-		td.tween_method(func(v): d.rot = v, d.rot, 0.0, 0.6).set_delay(0.25 + i * 0.12)
+		td.tween_method(func(v): d.y = v; _art.queue_redraw(), -420.0, 0.0, 0.5) \
+				.set_delay(0.15 + i * 0.08).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		td.tween_method(func(v): d.rot = v, d.rot, 0.0, 0.5).set_delay(0.15 + i * 0.08)
 
 func _process(delta: float) -> void:
 	_elapsed += delta
