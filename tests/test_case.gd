@@ -43,6 +43,17 @@ func _reset_save() -> void:
 	gs.theme_id = "classic"
 	gs.onboarding_done = true  # tutorial overlay off unless a test turns it on
 	pr.load_progress()
+	_reset_monetization()
+
+## Fresh shop save + new mock providers (ads ready, store connected) for every test.
+func _reset_monetization() -> void:
+	var mon := tree.root.get_node("Monetization")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(mon.save_path))
+	MonetizationConfig.reload()
+	mon.load_state()
+	mon.consent.from_dict({})
+	mon.use_providers(MockAdProvider.new(), MockPurchaseProvider.new())
+	mon.start()
 
 func new_game(mode := "classic", challenge := "", diff := "normal") -> void:
 	tree.paused = false

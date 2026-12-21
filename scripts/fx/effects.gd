@@ -12,6 +12,9 @@ const SHAKE_MAX := 14.0
 ## Shake strength per merged level (pixels); 0 for low levels keeps small merges calm.
 const SHAKE_BY_LEVEL := {4: 2.0, 5: 4.0, 6: 6.0, 7: 9.0, 8: 12.0}
 const PLAY_FIELD := Vector2(390, 844)
+## Shows the play field this many px higher on screen (jar off the bottom edge). Visual only:
+## world coordinates, physics and level layouts are unchanged.
+const VIEW_SHIFT := 70.0
 
 var shake_scale := 1.0        # configurable intensity multiplier
 var camera := Camera2D.new()
@@ -22,7 +25,7 @@ var _texts: Array[Label] = []
 
 func _ready() -> void:
 	z_index = 20
-	camera.position = PLAY_FIELD / 2.0
+	camera.position = PLAY_FIELD / 2.0 + Vector2(0, VIEW_SHIFT)
 	add_child(camera)
 	camera.make_current()
 	for i in POOL_SIZE:

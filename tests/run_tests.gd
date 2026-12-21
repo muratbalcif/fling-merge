@@ -4,14 +4,17 @@
 extends SceneTree
 
 const SUITES := ["res://tests/test_phase1.gd", "res://tests/test_phase2.gd", "res://tests/test_phase3.gd",
-		"res://tests/test_phase4.gd", "res://tests/test_phase5.gd"]
+		"res://tests/test_phase4.gd", "res://tests/test_phase5.gd",
+		"res://tests/test_monetization.gd"]
 const TEST_SAVE := "user://test_save.cfg"
 const TEST_PROGRESS := "user://test_progress.cfg"
+const TEST_SHOP := "user://test_shop.cfg"
 
 func _initialize() -> void:
 	var gs := root.get_node("GameState")
 	gs.save_path = TEST_SAVE
 	root.get_node("Progress").save_path = TEST_PROGRESS  # never touch the player's real progress
+	root.get_node("Monetization").save_path = TEST_SHOP
 	var failed := 0
 	for path in SUITES:
 		print("== ", path)
@@ -19,5 +22,6 @@ func _initialize() -> void:
 		failed += await suite.run(self)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PROGRESS))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SHOP))
 	print("ALL PASSED" if failed == 0 else "%d TEST(S) FAILED" % failed)
 	quit(1 if failed else 0)

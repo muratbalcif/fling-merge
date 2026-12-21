@@ -1,0 +1,13 @@
+; Copy to config/monetization.production.cfg (gitignored) for release builds and fill in
+; YOUR AdMob IDs. Used only when [features] test_mode=false.
+[production_ad_units]
+android_app_id=""
+ios_app_id=""
+android_rewarded=""
+android_interstitial=""
+ios_rewarded=""
+ios_interstitial=""
+android_banner=""
+ios_banner=""
+android_rewarded_interstitial=""
+ios_rewarded_interstitial=""

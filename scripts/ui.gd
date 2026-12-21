@@ -6,6 +6,8 @@ signal restart_pressed
 signal menu_pressed
 signal next_pressed
 signal powerup_pressed(id: String)
+signal continue_requested
+signal double_requested
 
 const PU_ICONS := {"undo": "undo", "bomb": "bomb", "slow": "slow", "shuffle": "shuffle"}
 
@@ -36,6 +38,8 @@ var _end_modal: Control
 var _last_secs := -1
 var _last_combo := 0
 var _mode_has_best := false
+var _coin_label: Label
+var _ad_button: Button
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # must work while the tree is paused
@@ -347,9 +351,17 @@ func _on_game_over(s: int, b: int) -> void:
 		_stat(stats, "Best", str(b) + ("  NEW!" if s >= b and s > 0 else ""), "trophy")
 	if info.get("coins", 0) > 0:
 		var coin_l := _stat(stats, "Coins", "+0", "coin")
+		_coin_label = coin_l
 		UX.count_up(coin_l, info.coins, "+%d")
 		Audio.play("coin")
-	# Integration point for a future optional reward action (e.g. "double coins").
+	# Optional rewarded-ad offers. Labelled as ads; shown only when an ad is ready.
+	var main := get_parent()
+	_ad_button = null
+	if won and info.get("coins", 0) > 0 and MonetizationConfig.get_value("double_level_coins") \
+			and Monetization.ads.rewarded_available():
+		_ad_button = _ad_offer(box, "Watch an ad: +%d coins" % info.coins, func(): double_requested.emit())
+	elif not won and main.has_method("can_offer_continue") and main.can_offer_continue():
+		_ad_button = _ad_offer(box, "Watch an ad to continue", func(): continue_requested.emit())
 	var row := _icon_row(box)
 	_add_icon_button(row, "map" if campaign else "home", "Map" if campaign else "Menu", "", _on_menu)
 	_add_icon_button(row, "replay", "Retry", "", _on_restart)
@@ -448,6 +460,41 @@ func _icon_row(box: Control) -> HBoxContainer:
 	row.add_theme_constant_override("separation", Design.S_M)
 	box.add_child(row)
 	return row
+
+## Ad offer button: says "ad" in its text and carries an AD tag, never looks like a plain action.
+func _ad_offer(box: Control, text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = "AD ▶  " + text
+	b.theme_type_variation = "GoldButton"
+	b.custom_minimum_size = Vector2(0, 54)
+	b.tooltip_text = "Optional: plays a short advertisement"
+	b.pressed.connect(func():
+		b.disabled = true
+		b.text = "Loading ad…"
+		cb.call())
+	box.add_child(b)
+	return b
+
+## Called when the rewarded ad ends (earned or not).
+func on_ad_finished(earned: bool) -> void:
+	if is_instance_valid(_ad_button):
+		_ad_button.disabled = true
+		_ad_button.text = "Reward received!" if earned else "Ad not completed: no reward"
+
+func on_coins_doubled(total: int) -> void:
+	if is_instance_valid(_coin_label):
+		_coin_label.text = "+%d" % total
+		Audio.play("coin")
+
+func hide_end_screen() -> void:
+	if is_instance_valid(_end_modal):
+		_end_modal.queue_free()
+	_end_modal = null
+	_pause_btn.disabled = false
+
+func close_modals() -> void:
+	for c in _modal_layer.get_children():
+		c.queue_free()
 
 func _add_icon_button(row: Control, icon: String, caption: String, variation: String, cb: Callable) -> void:
 	var b := DrawButton.icon(icon, Vector2(76, 76), variation, caption)

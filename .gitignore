@@ -11,3 +11,6 @@ export_presets.cfg
 # OS / editor noise
 .DS_Store
 *.tmp
+
+# Monetization: production identifiers stay local
+config/monetization.production.cfg

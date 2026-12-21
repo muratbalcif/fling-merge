@@ -4,7 +4,7 @@ extends Control
 
 const GAME_SCENE := "res://scenes/Main.tscn"
 const PAGES := ["home", "campaign", "modes", "challenges", "missions", "achievements", "rewards",
-		"cosmetics", "profile", "settings", "themes", "collection"]
+		"cosmetics", "profile", "settings", "themes", "collection", "shop", "remove_ads"]
 
 var _difficulty := GameState.difficulty
 var _safe := MarginContainer.new()
@@ -32,6 +32,11 @@ func _ready() -> void:
 	add_child(_safe)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_safe.add_child(_scroll)
+	Monetization.store.purchase_result.connect(_on_purchase_result)
+	Monetization.store.restore_result.connect(_on_restore_result)
+	Monetization.store.products_updated.connect(_refresh_store_pages)
+	Monetization.entitlements_changed.connect(_refresh_store_pages)
+	Monetization.ads.availability_changed.connect(_refresh_store_pages)
 	var start: String = GameState.return_page if GameState.return_page in PAGES else "home"
 	GameState.return_page = ""
 	show_page(start)
@@ -102,6 +107,9 @@ func _build_home() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
+	var shop := DrawButton.icon("gift", Vector2(52, 52), "", "Shop")
+	shop.pressed.connect(show_page.bind("shop"))
+	top.add_child(shop)
 	top.add_child(UIKit.coin_pill(show_page.bind("rewards")))
 	_page.add_child(top)
 	_page.add_child(Logo.new())
@@ -293,6 +301,7 @@ func _build_challenges() -> void:
 
 func _build_missions() -> void:
 	UIKit.header(_page, "Daily Missions", _home)
+	_free_rewards_card()
 	_page.add_child(UIKit.label("New missions every day", UIKit.SIZE_SMALL, UIKit.DIM))
 	for m in Progress.missions():
 		var def := Progress.mission_def(m.id)
@@ -495,6 +504,7 @@ func _build_settings() -> void:
 	_toggle(box, "Reduced motion", GameState.reduced_motion, func(v):
 		GameState.reduced_motion = v
 		GameState.save_stats())
+	_privacy_card()
 	_page.add_child(UIKit.button("Replay tutorial", func():
 		GameState.onboarding_done = false
 		GameState.save_stats()
@@ -513,7 +523,7 @@ func _toggle(parent: Control, text: String, on: bool, cb: Callable) -> void:
 ## Every theme is free; selection only changes visuals and sounds (scores and levels are shared).
 func _build_themes() -> void:
 	UIKit.header(_page, "Themes", _home)
-	_page.add_child(UIKit.label("Pick the objects you merge. All themes are free.", UIKit.SIZE_SMALL, UIKit.DIM))
+	_page.add_child(UIKit.label("Pick the objects you merge. Unlock themes with Merge Coins you earn by playing.", UIKit.SIZE_SMALL, UIKit.DIM))
 	for id in Themes.ORDER:
 		var t := Themes.info(id)
 		var box := UIKit.card(_page, Color(t.bg[1]).lerp(Design.SURFACE, 0.35))
@@ -527,6 +537,9 @@ func _build_themes() -> void:
 		head.add_child(UIKit.label("%d/%d" % [prog.found, prog.total], UIKit.SIZE_SMALL, UIKit.DIM, false))
 		box.add_child(head)
 		box.add_child(theme_preview(id))
+		if not Monetization.theme_unlocked(id):
+			_theme_unlock_row(box, id)
+			continue
 		var chosen: bool = GameState.theme_id == id
 		var b := UIKit.button("✓ Selected" if chosen else "Select", func():
 			GameState.theme_id = id
@@ -611,6 +624,201 @@ func _collection_cell(id: String, l: int) -> Control:
 	cell.add_child(n)
 	cell.add_child(UIKit.label("Lv %d" % l, 11, UIKit.DIM))
 	return cell
+
+# --- Shop ------------------------------------------------------------------------------------
+
+var _shop_status: Label
+var _store_msg := ""
+
+func _build_shop() -> void:
+	UIKit.header(_page, "Shop", _home)
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_child(UIKit.coin_pill(show_page.bind("rewards")))
+	_page.add_child(top)
+	_store_banner()
+	_free_rewards_card()
+	# Remove Ads
+	var ra := UIKit.card(_page)
+	ra.add_child(UIKit.label("Remove Ads", 20, Design.TEXT, false))
+	ra.add_child(UIKit.label("Owned ✓" if Monetization.has_remove_ads() else "One-time purchase. No more interstitial ads.",
+			UIKit.SIZE_SMALL, Design.SUCCESS if Monetization.has_remove_ads() else UIKit.DIM, false))
+	ra.add_child(UIKit.button("Details", show_page.bind("remove_ads"), 48))
+	# Coins (consumable)
+	var coins := UIKit.card(_page)
+	coins.add_child(UIKit.label("Merge Coins", 20, Design.TEXT, false))
+	coins.add_child(UIKit.label("Consumable: can be bought again. Coins are also earned by playing.", UIKit.SIZE_SMALL, UIKit.DIM, false))
+	for id in ["merge_coins_500", "merge_coins_1200", "merge_coins_3000", "merge_coins_7000", "merge_coins_15000"]:
+		_product_row(coins, id, "coin")
+	# Themes + collections (one-time)
+	var themes := UIKit.card(_page)
+	themes.add_child(UIKit.label("Themes & Collections", 20, Design.TEXT, false))
+	themes.add_child(UIKit.label("One-time purchases. Cosmetic only: no gameplay advantage.", UIKit.SIZE_SMALL, UIKit.DIM, false))
+	for id in ["premium_fruit_theme", "premium_drink_theme", "premium_sweet_theme", "premium_animal_theme",
+			"legendary_collection", "golden_collection", "rainbow_collection"]:
+		_product_row(themes, id, "palette")
+	_page.add_child(UIKit.button("Restore Purchases", _user_restore, 52))
+
+## Store status line: test store, unavailable store, and the last purchase message.
+func _store_banner() -> void:
+	if Monetization.is_test_store():
+		_page.add_child(UIKit.label("TEST STORE (debug build): purchases are simulated, no money is charged.", UIKit.SIZE_SMALL, Design.GOLD))
+	elif not Monetization.store.available:
+		_page.add_child(UIKit.label("Store unavailable right now. Everything else works as usual.", UIKit.SIZE_SMALL, UIKit.DIM))
+	_shop_status = UIKit.label(_store_msg, UIKit.SIZE_BODY, Design.TEXT)
+	_shop_status.visible = _store_msg != ""
+	_page.add_child(_shop_status)
+
+func _product_row(parent: Control, id: String, icon: String) -> void:
+	var p := MonetizationConfig.product(id)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", Design.S_S)
+	row.add_child(UIKit.icon(icon, 30))
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(UIKit.label(p.name, UIKit.SIZE_BODY, Design.TEXT, false))
+	var d := UIKit.label(p.description, 12, UIKit.DIM, false)
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(d)
+	row.add_child(col)
+	row.add_child(_buy_button(id))
+	parent.add_child(row)
+
+## Price button: the store's own price text, ownership, busy and unavailable states.
+func _buy_button(id: String) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(112, 48)
+	var st := Monetization.store
+	if st.owns(id) or (id.begins_with("premium_") and Monetization.theme_unlocked(MonetizationConfig.product(id).grant.theme)):
+		b.text = "✓ Owned"
+		b.disabled = true
+	elif st.busy.has(id):
+		b.text = "…"
+		b.disabled = true
+	elif st.price_text(id) == "":
+		b.text = "Unavailable"
+		b.disabled = true
+	else:
+		b.text = st.price_text(id)
+		b.theme_type_variation = "PrimaryButton"
+		b.pressed.connect(func():
+			_store_msg = "Contacting store…"
+			st.buy(id)
+			_refresh_store_pages())
+	return b
+
+func _on_purchase_result(_id: String, state: String, message: String) -> void:
+	_store_msg = message
+	if state == "purchased":
+		Audio.play("reward")
+	_refresh_store_pages()
+
+## Only a restore the player asked for shows a message (the startup sync is silent).
+var _restore_requested := false
+
+func _user_restore() -> void:
+	_restore_requested = true
+	_store_msg = "Restoring…"
+	Monetization.store.restore()
+	_refresh_store_pages()
+
+func _on_restore_result(ok: bool, count: int) -> void:
+	if not _restore_requested:
+		_refresh_store_pages()
+		return
+	_restore_requested = false
+	_store_msg = ("Restored %d purchase(s)." % count if count > 0 else "Nothing to restore.") if ok \
+			else "Restore failed. Check your connection and try again."
+	_refresh_store_pages()
+
+## Rebuild the open store-related page, keeping the scroll position.
+func _refresh_store_pages() -> void:
+	if current_page in ["shop", "remove_ads", "themes", "missions", "settings"] and not is_instance_valid(_popup):
+		var y := _scroll.scroll_vertical
+		show_page(current_page)
+		await get_tree().process_frame
+		_scroll.scroll_vertical = y
+
+# --- Remove Ads -----------------------------------------------------------------------------
+
+func _build_remove_ads() -> void:
+	UIKit.header(_page, "Remove Ads", show_page.bind("shop"))
+	_store_banner()
+	var box := UIKit.card(_page)
+	var owned := Monetization.has_remove_ads()
+	box.add_child(UIKit.title("Owned ✓" if owned else "Play without interruptions"))
+	for line in ["No interstitial ads between levels", "No banner ads, now or in future updates",
+			"Optional reward ads stay available (only if you choose them)", "One-time payment, restorable on new devices"]:
+		box.add_child(UIKit.label("•  " + line, UIKit.SIZE_BODY, Design.TEXT, false))
+	if owned:
+		box.add_child(UIKit.label("Thank you for supporting Fling Merge!", UIKit.SIZE_BODY, Design.SUCCESS))
+	else:
+		var b := _buy_button("remove_ads")
+		b.custom_minimum_size = Vector2(0, 60)
+		box.add_child(b)
+	_page.add_child(UIKit.button("Restore Purchases", _user_restore, 52))
+
+# --- Free rewards (rewarded ads are optional and clearly labelled) -----------------------------
+
+func _free_rewards_card() -> void:
+	var box := UIKit.card(_page)
+	box.add_child(UIKit.label("Free rewards", 20, Design.TEXT, false))
+	var base := int(MonetizationConfig.get_value("daily_bonus_coins"))
+	if Monetization.daily_bonus_claimed():
+		box.add_child(UIKit.label("Daily bonus claimed ✓ Come back tomorrow!", UIKit.SIZE_SMALL, Design.SUCCESS, false))
+	else:
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", Design.S_S)
+		row.add_child(UIKit.button("Claim %d coins" % base, func():
+			Monetization.claim_daily_bonus(false)
+			Audio.play("coin")
+			show_page(current_page), 52, "GoldButton"))
+		if Monetization.ads.rewarded_available():
+			var mult := int(MonetizationConfig.get_value("daily_bonus_ad_multiplier"))
+			row.add_child(UIKit.button("AD ▶ Watch to claim %d" % (base * mult), func():
+				Monetization.claim_daily_bonus(true, func(_e): _refresh_store_pages()), 52))
+		box.add_child(row)
+	var left := Monetization.powerup_ads_left()
+	if left > 0 and Monetization.ads.rewarded_available():
+		box.add_child(UIKit.button("AD ▶ +1 power-up (%d left today)" % left, func():
+			Monetization.watch_for_powerup(func(_e): _refresh_store_pages()), 50))
+	elif left > 0:
+		box.add_child(UIKit.label("Reward ads aren't available right now.", UIKit.SIZE_SMALL, UIKit.DIM, false))
+
+# --- Theme unlock ------------------------------------------------------------------------------
+
+func _theme_unlock_row(box: Control, id: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", Design.S_S)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var price := MonetizationConfig.THEME_COIN_PRICE
+	var coin_b := UIKit.button("Unlock ● %d" % price, func():
+		if Monetization.unlock_theme_with_coins(id):
+			Audio.play("reward")
+		show_page("themes"), 52, "GoldButton")
+	coin_b.disabled = Progress.coins < price
+	row.add_child(coin_b)
+	var buy := _buy_button("premium_%s_theme" % id)
+	row.add_child(buy)
+	box.add_child(row)
+
+# --- Privacy & purchases (Settings) -------------------------------------------------------------
+
+func _privacy_card() -> void:
+	var box := UIKit.card(_page)
+	box.add_child(UIKit.label("Privacy & ads", 20, Design.TEXT, false))
+	var c := Monetization.consent
+	if c.child_directed():
+		box.add_child(UIKit.label("Ads are child-safe and never personalized. We don't ask to track you.", UIKit.SIZE_SMALL, UIKit.DIM, false))
+	else:
+		_toggle(box, "Personalized ads", c.personalized_choice, func(v): c.set_personalized(v))
+	var status := {"obtained": "Consent given", "declined": "Limited ads only", "not_required": "Not required here",
+			"unknown": "Ads off until consent can be requested"}
+	UIKit.stat_row(box, "Ad consent", status.get(c.state, c.state))
+	box.add_child(UIKit.button("Review privacy choices", func():
+		Monetization.review_privacy(_refresh_store_pages), 48))
+	UIKit.stat_row(box, "Remove Ads", "Owned ✓" if Monetization.has_remove_ads() else "Not owned")
+	box.add_child(UIKit.button("Restore Purchases", _user_restore, 48))
 
 # --- Start a run ---------------------------------------------------------------------
 

@@ -16,6 +16,10 @@ static func label(text: String, size := SIZE_BODY, color := Design.TEXT, center 
 	if center:  # centered text spans the width and may wrap; inline labels keep their size
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	elif text.length() > 24:  # long inline text wraps inside its row instead of widening the page
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.custom_minimum_size.x = 120
 	return l
 
 static func title(text: String) -> Label:

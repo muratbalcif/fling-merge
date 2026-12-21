@@ -93,6 +93,12 @@ func trigger_game_over() -> void:
 	save_stats()
 	game_over.emit(score, best)
 
+## Rewarded "continue": the run goes on after a confirmed ad reward (score kept).
+func resume_after_continue() -> void:
+	is_over = false
+	end_reason = ""
+	end_info = {}
+
 ## Marks a challenge done; its reward is granted only the first time.
 func complete_challenge(id: String, reward: Dictionary) -> void:
 	if id not in challenges_completed:

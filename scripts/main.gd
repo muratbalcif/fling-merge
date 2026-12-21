@@ -18,6 +18,7 @@ var next_cfg := {}
 var _reload_timer := Timer.new()  # child node, so it dies with the scene on restart
 var effects := Effects.new()
 var theme := Themes.DEFAULT  # fixed for the whole run
+var continues_used := 0
 var _danger := 0.0
 ## Praise shown for big merges (resulting level -> text).
 const PRAISE := {5: "GREAT!", 6: "AMAZING!", 7: "LEGENDARY!", 8: "MEGA BONUS!"}
@@ -46,6 +47,8 @@ func _ready() -> void:
 	ui.restart_pressed.connect(_on_restart)
 	ui.menu_pressed.connect(_on_menu)
 	ui.next_pressed.connect(_on_next_level)
+	ui.continue_requested.connect(_on_continue_requested)
+	ui.double_requested.connect(_on_double_requested)
 	ui.powerup_pressed.connect(powerups.use)
 	ui.setup(mode)
 	next_cfg = spawner.next()
@@ -237,6 +240,10 @@ func end_game(reason: String, won := false) -> void:
 	GameState.end_reason = reason
 	if won:
 		GameState.end_info = mode.on_won()
+		# Unique per completion, so the "double coins" ad reward can be granted once.
+		GameState.end_info["completion_id"] = "%s:%d" % [GameState.challenge_id, Time.get_ticks_usec()]
+		if mode.id == "campaign":
+			Monetization.ads.note_level_completed()
 	GameState.trigger_game_over()
 	Progress.record_game()
 	Audio.play("challenge_complete" if won else "game_over")
@@ -256,11 +263,68 @@ func _on_next_level() -> void:
 	var next: String = GameState.end_info.get("next_id", "")
 	if next == "":
 		return
+	await _break_interstitial()
 	GameState.start("campaign", next, Levels.get_by_id(next).difficulty)
 	_on_restart()
 
+## Natural break after a completed campaign level: an interstitial may show here (frequency
+## capped, never during play, never with Remove Ads). The flow continues either way.
+func _break_interstitial() -> void:
+	if mode.id != "campaign" or not GameState.end_reason.ends_with("COMPLETE!"):
+		return
+	ui.close_modals()
+	if Monetization.ads.maybe_show_interstitial("level_complete"):
+		await Monetization.ads.interstitial_finished
+
+# --- Rewarded ad offers (always optional, reward only after the SDK confirms) ---------------
+
+func can_offer_continue() -> bool:
+	return GameState.end_reason == "GAME OVER" and mode.danger_line \
+			and continues_used < int(MonetizationConfig.get_value("continue_per_game")) \
+			and Monetization.ads.rewarded_available()
+
+func _on_continue_requested() -> void:
+	if not can_offer_continue():
+		return
+	if not Monetization.offer_rewarded("continue", revive, ui.on_ad_finished):
+		ui.on_ad_finished(false)
+
+## Clears the orbs that crossed the danger line and the top layer, then play resumes.
+func revive() -> void:
+	if not GameState.is_over:
+		return
+	continues_used += 1
+	var line: float = jar.danger_y()
+	var all: Array = orbs.get_children().filter(func(o): return not o.freeze and not o.is_queued_for_deletion())
+	all.sort_custom(func(a, b): return a.global_position.y < b.global_position.y)
+	for i in all.size():
+		var o: Orb = all[i]
+		if o.global_position.y < line + 90.0 or i < 3:
+			o.merged = true
+			o.queue_free()
+	_danger = 0.0
+	jar.set_danger(0.0)
+	ui.set_danger(0.0)
+	GameState.resume_after_continue()
+	ui.hide_end_screen()
+	get_tree().paused = false
+	if slingshot.orb == null and _reload_timer.is_stopped():
+		_load_next()
+
+func _on_double_requested() -> void:
+	var info := GameState.end_info
+	var coins := int(info.get("coins", 0))
+	if coins <= 0 or not MonetizationConfig.get_value("double_level_coins"):
+		return
+	var event := "ad_double:" + str(info.get("completion_id", ""))
+	if not Monetization.offer_rewarded("double_coins",
+			func(): if RewardManager.grant_ad_reward(event, {"coins": coins}): ui.on_coins_doubled(coins * 2),
+			ui.on_ad_finished):
+		ui.on_ad_finished(false)
+
 func _on_menu() -> void:
 	GameState.return_page = "campaign" if mode.id == "campaign" else ""
+	await _break_interstitial()
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file(MENU_SCENE)

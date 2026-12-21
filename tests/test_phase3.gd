@@ -32,10 +32,10 @@ func test_level_unlocking() -> void:
 	check(Progress.is_unlocked(2) and not Progress.is_unlocked(3), "level 2 not unlocked")
 
 func test_campaign_play_completes_level() -> void:
-	await new_game("campaign", "L002")  # goal: 3 merges
+	await new_game("campaign", "L002")  # goal: N merges
 	check(main.mode is CampaignMode, "campaign mode not created")
 	check(main.get_node("UI")._pu_buttons.undo.visible == false, "power-up shown on a level without it")
-	main.mode.merges = 2
+	main.mode.merges = Levels.get_by_id("L002").objective.merges - 1  # one merge short of the goal
 	var a = main._spawn(1, Vector2(100, 100))
 	var b = main._spawn(1, Vector2(140, 100))
 	main._merge(a, b)

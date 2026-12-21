@@ -18,10 +18,10 @@ const WORLDS := [
 ## Teach one idea each: merge, chain merges, grow, score, aim with limited launches.
 const TUTORIAL := [
 	{"name": "First Fling", "objective": {"merges": 1}},
-	{"name": "Double Up", "objective": {"merges": 3}},
-	{"name": "Grow Big", "objective": {"min_level": 3}},
-	{"name": "Points!", "objective": {"target_score": 20}},
-	{"name": "Careful Aim", "objective": {"target_score": 20, "max_launches": 15}},
+	{"name": "Double Up", "objective": {"merges": 5}},
+	{"name": "Grow Big", "objective": {"min_level": 4}},
+	{"name": "Points!", "objective": {"target_score": 50}},
+	{"name": "Careful Aim", "objective": {"target_score": 50, "max_launches": 20}},
 ]
 ## Rough launches a decent player needs, used to set star thresholds.
 const LAUNCHES_FOR_LEVEL := {3: 5, 4: 10, 5: 20, 6: 38}
@@ -58,17 +58,17 @@ static func _build(n: int) -> Dictionary:
 		name = TUTORIAL[n - 1].name
 	else:
 		match n % 5:
-			0: obj.target_score = 30 + n * 6
-			1: obj.merges = 4 + n / 6
-			2: obj.min_level = clampi(3 + n / 22, 3, 6)
+			0: obj.target_score = 60 + n * 10
+			1: obj.merges = 8 + n / 4
+			2: obj.min_level = clampi(4 + n / 35, 4, 6)
 			3:
-				obj.target_score = 25 + n * 5
-				obj.max_launches = 14 + n / 8
+				obj.target_score = 50 + n * 8
+				obj.max_launches = 20 + n / 5
 			4:
-				obj.target_score = 25 + n * 5
-				obj.time_limit = maxf(150.0 - n * 0.6, 75.0)
+				obj.target_score = 50 + n * 8
+				obj.time_limit = maxf(150.0 - n * 0.6, 80.0)
 		if n % 10 == 0 and n > 10:
-			obj.merges = 3 + n / 10  # combined objective
+			obj.merges = 6 + n / 6  # combined objective
 	var obstacles := _obstacles(w, n, rng)
 	var breakables := obstacles.filter(func(o): return o.type == "breakable").size()
 	if breakables > 0 and n % 3 == 0:

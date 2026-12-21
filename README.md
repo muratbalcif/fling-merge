@@ -74,10 +74,18 @@ challenges and levels.
   Objects are discovered in play (loaded or merged) and saved in `progress.cfg` `[collection]`.
 - In game: theme background, particles and merge sound; theme name under the score; "NEW!" card.
 
+## Monetization (optional)
+Rewarded ads (continue, double coins, daily bonus, extra power-up), capped interstitials between
+completed levels, a shop (coins, themes, collections, Remove Ads) and privacy settings, built on
+`scripts/monetization/` with mock providers for debug builds and tests. **Real AdMob / Play
+Billing / StoreKit are not connected yet**: see [docs/MONETIZATION.md](docs/MONETIZATION.md).
+Themes unlock with 1000 Merge Coins (or purchase); players from before keep all themes.
+
 ## Save data
 `user://save.cfg`: bests per mode, games played, total merges and score, completed challenges,
 claimed rewards, power-up stock, volume and mute, plus a `[settings]` section (vibration,
-reduced motion, tutorial done, theme). Older saves load unchanged; players with games played skip the tutorial.
+reduced motion, tutorial done, theme). `user://shop.cfg`: entitlement cache, processed
+transaction ids, coin-unlocked themes, consent state, interstitial counter. Older saves load unchanged; players with games played skip the tutorial.
 
 ## Visuals & UX (Phase 4)
 - **Design system** `scripts/ui/design.gd`: color, type, radius, spacing, shadow tokens and one
@@ -110,7 +118,7 @@ scripts/
   fx/         effects.gd
   themes/     themes.gd
 assets/themes/  generated theme sprites and particles (tools/gen_theme_art.py)
-tests/        run_tests.gd (runner), test_case.gd (helpers), test_phase1..5.gd
+tests/        run_tests.gd (runner), test_case.gd (helpers), test_phase1..5.gd, test_monetization.gd
 ```
 
 ## Tests
