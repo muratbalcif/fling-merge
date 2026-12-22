@@ -10,8 +10,9 @@ func _menu() -> Control:
 
 func _texts(menu) -> String:
 	var out := []
-	for b in menu.find_children("*", "Button", true, false):
-		out.append(b.tooltip_text)
+	for b in menu.find_children("*", "Control", true, false):  # buttons and drawn widgets (best pill)
+		if b.tooltip_text != "":
+			out.append(b.tooltip_text)
 	for l in menu.find_children("*", "Label", true, false):
 		out.append(l.text)
 	return " | ".join(out)

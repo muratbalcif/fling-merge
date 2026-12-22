@@ -13,7 +13,7 @@ func _initialize() -> void:
 	if args.size() > 3:
 		TranslationServer.set_locale(args[3])
 		menu._rebuild_page()
-		for i in 10:
+		for i in 60:  # let entrance animations finish
 			await process_frame
 	if args.size() > 2:
 		menu._scroll.scroll_vertical = int(args[2])

@@ -9,7 +9,7 @@ const TR := {
 	"PAUSED": "DURAKLATILDI", "Resume": "Devam Et", "Save": "Kaydet", "Cancel": "İptal",
 	"Great!": "Harika!", "Got it!": "Anladım!", "Skip": "Atla", "Details": "Ayrıntılar",
 	"Select": "Seç", "✓ Selected": "✓ Seçili", "Use": "Kullan", "✓ Using": "✓ Kullanılıyor",
-	"Locked": "Kilitli", "Profile": "Profil", "LEVEL": "SEVİYE", "Score": "Skor", "Best": "En İyi",
+	"Locked": "Kilitli", "Profile": "Profil", "LEVEL": "SEVİYE", "Lvl": "Seviye", "No goal, just merge!": "Hedef yok, sadece birleştir!", "Score": "Skor", "Best": "En İyi",
 	"Coins": "Coin", "  NEW!": "  YENİ!", "NEXT": "SIRADAKİ", "Endless": "Sonsuz",
 	"Language": "Dil", "Auto": "Cihaz",
 	# --- home / nav
@@ -26,7 +26,7 @@ const TR := {
 	"Best score %d": "En iyi skor %d", "%s + %d coins": "%s + %d coin", "Play %s": "%s oyna",
 	"Daily Missions": "Günlük Görevler", "New missions every day": "Her gün yeni görevler",
 	"%d coins": "%d coin", "Claimed ✓": "Alındı ✓", "Claim  %s": "Al  %s",
-	"Achievements": "Başarımlar", "%d / %d unlocked": "%d / %d açıldı", "Rewards": "Ödüller",
+	"Achievements": "Başarımlar", "%d / %d unlocked": "%d / %d açıldı", "/ %d unlocked": "/ %d açıldı", "Using": "Kullanılıyor", "Rewards": "Ödüller",
 	"Earn coins from levels, stars, missions, achievements and challenges.": "Bölümlerden, yıldızlardan, görevlerden, başarımlardan ve meydan okumalardan coin kazan.",
 	"No rewards yet. Play a level!": "Henüz ödül yok. Bir bölüm oyna!",
 	"Cleared level %d": "Bölüm %d geçildi", "Star %s on level %d": "Bölüm %d'de %s. yıldız",

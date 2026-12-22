@@ -76,7 +76,9 @@ static func toy_card(parent: Control, color: Color) -> VBoxContainer:
 ## Back button + centered title.
 ## Pages build their toolbar row with this; the menu lifts any node marked "toolbar" out of the
 ## scrolling content into its fixed TopToolbar (see Menu.show_page).
-static func header(parent: Control, text: String, back: Callable) -> void:
+## With an icon (Style, Achievements) the title gets an illustrated icon and a crowned
+## strawberry mascot peeks in on the right.
+static func header(parent: Control, text: String, back: Callable, icon := "") -> void:
 	var row := HBoxContainer.new()
 	row.set_meta("toolbar", true)
 	var b := DrawButton.icon("back", Vector2(56, 56), "", "Back")
@@ -84,9 +86,28 @@ static func header(parent: Control, text: String, back: Callable) -> void:
 	row.add_child(b)
 	var t := title(text)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(t)
+	if icon != "":
+		var mid := HBoxContainer.new()
+		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid.alignment = BoxContainer.ALIGNMENT_CENTER
+		mid.add_theme_constant_override("separation", 8)
+		mid.add_child(StylePages.icon_control(icon, 32))
+		t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		t.autowrap_mode = TextServer.AUTOWRAP_OFF
+		mid.add_child(t)
+		row.add_child(mid)
+	else:
+		row.add_child(t)
 	var pad := Control.new()
 	pad.custom_minimum_size = Vector2(56, 0)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if icon != "":
+		pad.draw.connect(func():
+			var c := pad.size / 2 + Vector2(4, 2)
+			HomeStyle.sprite(pad, "fruit", 1, c, 46)
+			var k := c + Vector2(4, -20)
+			pad.draw_colored_polygon(PackedVector2Array([k + Vector2(-9, 4), k + Vector2(-9, -5), k + Vector2(-4, 0), k + Vector2(0, -8),
+					k + Vector2(4, 0), k + Vector2(9, -5), k + Vector2(9, 4)]), Color("#FFC21F")))
 	row.add_child(pad)
 	parent.add_child(row)
 

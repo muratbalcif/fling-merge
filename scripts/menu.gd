@@ -18,6 +18,10 @@ const NAV := [["mission", "Missions", "missions"], ["trophy", "Awards", "achieve
 		["gift", "Collection", "collection"], ["palette", "Style", "cosmetics"], ["settings", "Settings", "settings"]]
 var _popup: Control
 var current_page := ""
+var _menu_bg := MenuBackground.new()
+var _home_bg := HomeBackdrop.new()
+var _ach_group := 0  # selected achievement category tab
+const HOME_BG_PAGES := ["home", "cosmetics", "achievements"]  # pages on the home scenery
 var _campaign_world := -1  # world shown on the campaign page (-1 = the one with the current level)
 # Touch drag-to-scroll: cards and buttons swallow drags, so the menu scrolls itself.
 const DRAG_START := 12.0  # px of movement before a touch becomes a scroll
@@ -29,7 +33,9 @@ var _velocity := 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(MenuBackground.new())
+	add_child(_menu_bg)
+	_home_bg.visible = false
+	add_child(_home_bg)
 	_safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var insets := UX.safe_insets(get_viewport())
 	for side in ["left", "right"]:
@@ -156,6 +162,9 @@ func _lift_toolbar() -> void:
 			bar = c
 			break
 	_top.visible = bar != null
+	_top.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if current_page == "home" else toolbar_box())
+	_home_bg.visible = current_page in HOME_BG_PAGES
+	_menu_bg.visible = not _home_bg.visible
 	if bar:
 		_page.remove_child(bar)
 		_top.add_child(bar)
@@ -173,41 +182,32 @@ func _home() -> void:
 # --- Home ----------------------------------------------------------------------
 
 func _build_home() -> void:
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", Design.S_S)
+	_page.add_theme_constant_override("separation", Design.S_S)  # home must fit one screen
+	var top := HomeStyle.status_bar(show_page.bind("profile"), show_page.bind("shop"))
 	top.set_meta("toolbar", true)
-	top.add_child(HomeWidgets.avatar(show_page.bind("profile")))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(sp)
-	top.add_child(HomeWidgets.round_icon("gift", "Shop", show_page.bind("shop"), Design.SECONDARY))
-	top.add_child(UIKit.coin_pill(show_page.bind("shop")))
 	_page.add_child(top)
-	_page.add_child(_flex(1.0))
+	_page.add_child(_flex(0.4))
 	_page.add_child(Logo.new())
-	_page.add_child(_flex(0.6))
-
+	_page.add_child(_flex(0.5))
 	# PLAY is the free Classic game (no finish target); stars live in Adventure.
-	var play := HomeWidgets.play_button(_start.bind("classic", ""))
+	var play := HomeStyle.play_button(_start.bind("classic", ""))
 	_page.add_child(play)
-	var best: int = GameState.bests.classic
-	_page.add_child(UIKit.label(L.t("Classic · Best %d") % best if best > 0 else "Classic · No goal, just merge!",
-			UIKit.SIZE_BODY, Design.TEXT_DIM))
 	play.ready.connect(func(): UX.pulse(play, 0.025, 1.8))
-
+	_page.add_child(HomeStyle.best_pill())
+	_page.add_child(_flex(0.3))
 	var open_modes := GameModeRegistry.MODES.filter(func(m): return GameModeRegistry.is_unlocked(m.id)).size()
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", Design.S_M)
+	row.add_theme_constant_override("separation", Design.S_S + 2)
 	var cards := [
-		HomeWidgets.category_card("campaign", "Adventure", "%d / %d" % [Progress.levels_completed(), Levels.COUNT], show_page.bind("campaign")),
-		HomeWidgets.category_card("modes", "Game Modes", L.t("%d open") % open_modes, show_page.bind("modes")),
-		HomeWidgets.category_card("themes", "Themes", Themes.info(GameState.theme_id).name, show_page.bind("themes")),
+		HomeStyle.feature_card("campaign", "Adventure", "%d / %d" % [Progress.levels_completed(), Levels.COUNT], show_page.bind("campaign")),
+		HomeStyle.feature_card("modes", "Game Modes", L.t("%d open") % open_modes, show_page.bind("modes")),
+		HomeStyle.feature_card("themes", "Themes", Themes.info(GameState.theme_id).name, show_page.bind("themes")),
 	]
 	for i in cards.size():
 		row.add_child(cards[i])
 		UX.pop_in(cards[i], 0.08 + i * 0.07, 0.85)
 	_page.add_child(row)
-	_page.add_child(_flex(1.2))
+	_page.add_child(_flex(0.4))
 
 ## Spacer that shares the leftover height on tall screens (no dead band above the nav).
 func _flex(ratio: float) -> Control:
@@ -229,7 +229,9 @@ func _build_nav() -> void:
 		var badge := Progress.open_missions() if it[2] == "missions" else 0
 		var dot: bool = it[2] == "collection" and Progress.new_discoveries() > 0
 		var page: String = it[2]
-		row.add_child(HomeWidgets.nav_item(it[0], it[1], current_page == page, badge, dot,
+		# on home, Missions is highlighted while missions are waiting (call to action)
+		var hot: bool = current_page == page or (current_page == "home" and page == "missions" and badge > 0)
+		row.add_child(HomeWidgets.nav_item(it[0], it[1], hot, badge, dot,
 				func(): show_page("home" if current_page == page else page)))
 	_nav.add_child(row)
 
@@ -473,48 +475,9 @@ func _claim(id: String) -> void:
 # --- Achievements ---------------------------------------------------------------------
 
 func _build_achievements() -> void:
-	UIKit.header(_page, "Achievements", _home)
+	UIKit.header(_page, "Achievements", _home, "trophy")
 	Progress.check_achievements()  # new awards already earned by existing saves unlock here
-	_page.add_child(UIKit.label(L.t("%d / %d unlocked") % [Progress.achievements.size(), ProgressData.ACHIEVEMENTS.size()], UIKit.SIZE_SMALL, UIKit.DIM))
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 10)
-	bar.max_value = ProgressData.ACHIEVEMENTS.size()
-	bar.value = Progress.achievements.size()
-	_page.add_child(bar)
-	for g in ProgressData.ACHIEVEMENT_GROUPS:
-		var defs := ProgressData.ACHIEVEMENTS.filter(func(d): return d.stat in g[1])
-		var done := defs.filter(func(d): return Progress.achievements.has(d.id)).size()
-		var head := HBoxContainer.new()
-		var t := UIKit.label(g[0], 20, Design.TEXT, false)
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		head.add_child(t)
-		head.add_child(UIKit.label("%d/%d" % [done, defs.size()], UIKit.SIZE_SMALL, UIKit.DIM, false))
-		_page.add_child(head)
-		for def in defs:
-			_achievement_card(def)
-
-func _achievement_card(def: Dictionary) -> void:
-	var got: bool = Progress.achievements.has(def.id)
-	var box := UIKit.card(_page, Color(Design.GOLD, 0.16) if got else Color(0, 0, 0, 0))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", Design.S_M)
-	row.add_child(UIKit.icon("trophy" if got else "lock", 36, Design.GOLD if got else Color(1, 1, 1, 0.4)))
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_child(UIKit.label(def.name, UIKit.SIZE_BODY, Design.GOLD if got else Design.TEXT, false))
-	var v := mini(Progress.stat_value(def.stat), def.target)
-	col.add_child(UIKit.label("%s · %d/%d" % [L.t(def.text), v, def.target], UIKit.SIZE_SMALL, UIKit.DIM, false))
-	if not got:
-		var pb := ProgressBar.new()
-		pb.show_percentage = false
-		pb.custom_minimum_size = Vector2(0, 6)
-		pb.max_value = def.target
-		pb.value = v
-		col.add_child(pb)
-	row.add_child(col)
-	row.add_child(UIKit.label("+%d" % def.coins, UIKit.SIZE_SMALL, UIKit.GOLD, false))
-	box.add_child(row)
+	StylePages.build_achievements(_page, self, clampi(_ach_group, 0, ProgressData.ACHIEVEMENT_GROUPS.size() - 1))
 
 # --- Rewards (wallet) -------------------------------------------------------------------
 
@@ -550,79 +513,8 @@ func _event_name(e: String) -> String:
 # --- Cosmetics ----------------------------------------------------------------------
 
 func _build_cosmetics() -> void:
-	UIKit.header(_page, "Style", _home)
-	var top := HBoxContainer.new()
-	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_child(UIKit.coin_pill(show_page.bind("rewards")))
-	_page.add_child(top)
-	for type in Cosmetics.TYPES:
-		var box := UIKit.card(_page)
-		box.add_child(UIKit.label(Cosmetics.TYPES[type], 20, Design.TEXT, false))
-		for it in Cosmetics.ITEMS:
-			if it.type != type:
-				continue
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", Design.S_S)
-			row.add_child(_cosmetic_preview(it))
-			var name_l := UIKit.label(it.name, UIKit.SIZE_BODY, Design.TEXT, false)
-			name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(name_l)
-			var b := Button.new()
-			b.custom_minimum_size = Vector2(128, 48)
-			var u: Dictionary = it.unlock
-			if Cosmetics.selected(type) == it.id:
-				b.text = "✓ Using"
-				b.disabled = true
-			elif Progress.is_owned(it.id):
-				b.text = "Use"
-				b.theme_type_variation = "PrimaryButton"
-				b.pressed.connect(func():
-					Progress.select_cosmetic(it.id)
-					show_page("cosmetics"))
-			elif u.has("coins"):
-				b.text = "● %d" % u.coins
-				b.theme_type_variation = "GoldButton"
-				b.disabled = Progress.coins < u.coins
-				b.pressed.connect(func():
-					if Progress.buy_cosmetic(it.id):
-						Audio.play("coin")
-						show_page("cosmetics"))
-			else:
-				b.text = "★ %d" % u.stars if u.has("stars") else "Award"
-				b.disabled = true
-			row.add_child(b)
-			box.add_child(row)
-
-## Tiny preview swatch for an item.
-func _cosmetic_preview(it: Dictionary) -> Control:
-	var c := Control.new()
-	c.custom_minimum_size = Vector2(44, 44)
-	c.draw.connect(_draw_cosmetic.bind(c, it))
-	return c
-
-func _draw_cosmetic(ci: Control, it: Dictionary) -> void:
-	var m := ci.size / 2
-	match it.type:
-		"orb":
-			var col: Color = OrbData.get_level(4).color
-			match it.id:
-				"orb_pastel": col = col.lerp(Color.WHITE, 0.4)
-				"orb_neon": col = Color.from_hsv(col.h, 1, 1)
-			ci.draw_circle(m, 18, col.darkened(0.3))
-			ci.draw_circle(m, 15, col)
-			ci.draw_circle(m + Vector2(-6, -6), 4, Color(1, 1, 1, 0.8))
-		"jar":
-			ci.draw_polyline(PackedVector2Array([m + Vector2(-14, -16), m + Vector2(-14, 10), m + Vector2(14, 10), m + Vector2(14, -16)]),
-					Color("#FFD23F") if it.id == "jar_gold" else Color(1, 1, 1, 0.7), 4)
-		"bg":
-			var b := Color("#3A1B3F") if it.id == "bg_sunset" else Color("#1B1446")
-			Design.draw_vgradient(ci, Rect2(4, 4, 36, 36), b.lightened(0.25), b.darkened(0.3))
-		"trail":
-			if it.id == "trail_sparkle":
-				for i in 4:
-					ci.draw_circle(m + Vector2(-14 + i * 8, 8 - i * 5), 2 + i, Color(1, 0.95, 0.7, 0.3 + i * 0.2))
-			else:
-				ci.draw_circle(m, 8, Color(1, 1, 1, 0.5))
+	UIKit.header(_page, "Style", _home, "palette")
+	StylePages.build_style(_page, self)
 
 # --- Profile -----------------------------------------------------------------------
 
