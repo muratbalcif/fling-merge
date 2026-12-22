@@ -71,7 +71,9 @@ func goal() -> Dictionary:
 # --- UI ------------------------------------------------------------------------------
 
 func _build_ui() -> void:
-	add_child(MenuBackground.new())
+	var bg := MenuBackground.new()
+	bg.calm = true  # scenery only: no characters drifting behind the playfield
+	add_child(bg)
 	var safe := MarginContainer.new()
 	safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var insets := UX.safe_insets(get_viewport())
@@ -368,11 +370,19 @@ func _break() -> void:
 
 func _draw_grid() -> void:
 	var cs := _grid.size.x / model.n
-	_grid.draw_rect(Rect2(Vector2.ZERO, _grid.size), Color(0, 0, 0, 0.22))
+	var tray := Design.flat(Color("#5238D4"), Design.R_MD, Design.SHADOW_2)  # toy tray with a 3D lip
+	tray.set_border_width_all(4)
+	tray.border_width_bottom = 9
+	tray.border_color = Color("#3A23A8")
+	_grid.draw_style_box(tray, Rect2(Vector2(-6, -6), _grid.size + Vector2(12, 14)))
 	for i in model.cells.size():
 		var r := Rect2(Vector2(i % model.n, i / model.n) * cs, Vector2(cs, cs)).grow(-3)
 		var sp: String = model.specials.get(i, "")
-		var bg := Color(1, 1, 1, 0.07)
+		var lvl0 := model.cells[i]
+		# checkerboard pastel cells; occupied cells get a brighter "socket" so they stand out
+		var bg := Color("#7B63F0") if (i % model.n + i / model.n) % 2 == 0 else Color("#8A74F5")
+		if lvl0 > 0:
+			bg = Color("#B9A9FF")
 		if sp == "x2":
 			bg = Color(Design.GOLD, 0.22)
 		elif sp == "rock":
@@ -381,7 +391,9 @@ func _draw_grid() -> void:
 			bg = Color(Design.PRIMARY, 0.45)
 		elif _sel >= 0 and model.is_free(i):
 			bg = bg.lightened(0.08)
-		_grid.draw_rect(r, bg)
+		_grid.draw_style_box(Design.flat(bg, 10), r)
+		if lvl0 > 0:
+			_grid.draw_style_box(Design.flat(Color(1, 1, 1, 0.25), 8), Rect2(r.position + Vector2(4, 3), Vector2(r.size.x - 8, r.size.y * 0.3)))
 		var c := r.get_center()
 		if sp == "rock":  # pattern + shape, not color alone
 			_grid.draw_circle(c, cs * 0.28, Color("#6B6080"))

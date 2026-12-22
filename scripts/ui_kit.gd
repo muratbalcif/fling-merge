@@ -39,12 +39,46 @@ static func button(text: String, cb: Callable, height := 56, variation := "") ->
 
 ## A rounded card; returns its content stack. tint overrides the surface color.
 static func card(parent: Control, tint := Color(0, 0, 0, 0)) -> VBoxContainer:
+	# Cards take turns through a bright palette so stacked pages never repeat one flat color.
+	if tint.a == 0:
+		_next = (_next + 1) % PALETTE.size()
+		return toy_card(parent, PALETTE[_next])
+	return toy_card(parent, Design.SURFACE.lerp(Color(tint, 1.0), minf(1.0, tint.a * 2.5)))
+
+const PALETTE := [Color("#7C5CFF"), Color("#F06AB0"), Color("#22B0C8"), Color("#FF8A4C"), Color("#4D8BFF"), Color("#3FBF6A")]
+static var _next := -1
+
+## Plain dark card (kept for nested content inside other cards).
+static func plain_card(parent: Control, tint := Color(0, 0, 0, 0)) -> VBoxContainer:
 	var p := PanelContainer.new()
 	p.theme_type_variation = "CardPanel"
 	if tint.a > 0:
-		var sb := Design.flat(tint, Design.R_LG, Design.SHADOW_1)
-		sb.set_content_margin_all(Design.S_M + 2)
-		p.add_theme_stylebox_override("panel", sb)
+		p.add_theme_stylebox_override("panel", Design.card_box(tint, Design.S_M + 2))
+	parent.add_child(p)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", Design.S_S)
+	p.add_child(box)
+	return box
+
+## Colorful toy card: the color as a glossy gradient with a darker 3D lip and a shine band.
+static func toy_card(parent: Control, color: Color) -> VBoxContainer:
+	color = color.darkened(0.3)  # deep, jewel-toned cards: easy on the eyes on the dusk scenery
+	var p := PanelContainer.new()
+	var pad := StyleBoxEmpty.new()
+	pad.set_content_margin_all(Design.S_M + 2)
+	pad.content_margin_bottom = Design.S_M + 8
+	p.add_theme_stylebox_override("panel", pad)
+	p.draw.connect(func():
+		var r := Rect2(Vector2.ZERO, p.size)
+		p.draw_style_box(Design.flat(Color(0, 0, 0, 0.0), Design.R_LG, Design.SHADOW_2), r)
+		p.draw_style_box(Design.flat(color.darkened(0.3), Design.R_LG), r)  # lip
+		var face := Rect2(r.position, r.size - Vector2(0, 7))
+		p.draw_style_box(Design.flat(color.darkened(0.08), Design.R_LG), face)
+		var top := Design.flat(color.lightened(0.12), Design.R_LG)
+		top.corner_radius_bottom_left = 0
+		top.corner_radius_bottom_right = 0
+		p.draw_style_box(top, Rect2(face.position, Vector2(face.size.x, face.size.y * 0.5)))
+		p.draw_style_box(Design.flat(Color(1, 1, 1, 0.16), Design.R_MD), Rect2(face.position + Vector2(10, 6), Vector2(face.size.x - 20, 14))))
 	parent.add_child(p)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", Design.S_S)

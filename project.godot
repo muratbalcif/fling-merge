@@ -8,10 +8,6 @@
 
 config_version=5
 
-[admob]
-
-general/android/enabled=false
-
 [application]
 
 config/name="Fling Merge"
@@ -20,6 +16,7 @@ config/features=PackedStringArray("4.7")
 boot_splash/bg_color=Color(0.105882, 0.0784314, 0.27451, 1)
 boot_splash/show_image=false
 boot_splash/image="res://assets/boot_blank.png"
+config/icon="res://assets/icons/app_icon_1024.png"
 
 [autoload]
 
@@ -28,6 +25,7 @@ Audio="*res://scripts/systems/audio_manager.gd"
 Progress="*res://scripts/systems/progress.gd"
 UX="*res://scripts/ui/ux.gd"
 Monetization="*res://scripts/monetization/monetization_manager.gd"
+NotificationManager="*res://scripts/notifications/notification_manager.gd"
 
 [display]
 
@@ -39,7 +37,7 @@ window/handheld/orientation=1
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/admob/plugin.cfg")
+enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/fling_android/plugin.cfg", "res://addons/NotificationSchedulerPlugin/plugin.cfg")
 
 [input_devices]
 

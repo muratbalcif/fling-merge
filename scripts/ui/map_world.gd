@@ -1,5 +1,5 @@
 ## One world of the campaign map: themed backdrop, winding path, 20 level nodes.
-## Nodes are DrawButtons laid out in a snake (4 per row) and re-placed on resize.
+## Nodes are DrawButtons on a winding (sine) trail, one per step, re-placed on resize.
 ## Locked = lock icon, cleared = stars (filled vs outline shapes, not color alone),
 ## current = gold pulsing PLAY node.
 class_name MapWorld
@@ -7,9 +7,9 @@ extends Control
 
 signal level_pressed(index: int)
 
-const PER_ROW := 4
-const ROW_H := 104.0
-const HEADER_H := 96.0
+const ROW_H := 86.0
+const HEADER_H := 250.0
+const ART := 168.0  # world illustration (assets/ui/worlds, tools/gen_ui_art.py)
 const NODE := 66.0
 ## Per-world decoration style (drawn once into the backdrop).
 const DECOR := ["candy", "crystal", "lava", "frozen", "rainbow"]
@@ -18,11 +18,13 @@ var world := 0
 var current_button: DrawButton
 var _buttons: Array[DrawButton] = []
 var _centers: Array[Vector2] = []
+var _art: Texture2D
 
 func setup(w: int) -> void:
 	world = w
-	var rows := ceili(Levels.PER_WORLD / float(PER_ROW))
-	custom_minimum_size = Vector2(0, HEADER_H + rows * ROW_H + 20)
+	var tex_path := "res://assets/ui/worlds/world_%d.png" % w
+	_art = load(tex_path) if ResourceLoader.exists(tex_path) else null  # loaded here, not in _draw (blank first frame)
+	custom_minimum_size = Vector2(0, HEADER_H + Levels.PER_WORLD * ROW_H + 20)
 	var color: Color = Levels.WORLDS[w].color
 	for i in Levels.PER_WORLD:
 		var n := w * Levels.PER_WORLD + i + 1
@@ -50,38 +52,43 @@ func _ready() -> void:
 
 func _layout() -> void:
 	_centers.clear()
-	var margin := 46.0
-	var step := (size.x - margin * 2) / (PER_ROW - 1)
 	for i in _buttons.size():
-		var row := i / PER_ROW
-		var col := i % PER_ROW
-		if row % 2 == 1:
-			col = PER_ROW - 1 - col  # snake path
-		var c := Vector2(margin + col * step, HEADER_H + row * ROW_H + ROW_H / 2 - 6)
+		var c := _trail(float(i))
 		_centers.append(c)
 		_buttons[i].position = c - Vector2(NODE, NODE) / 2
 		_buttons[i].pivot_offset = Vector2(NODE, NODE) / 2
 	queue_redraw()
 
+## Point on the winding trail at (fractional) step t.
+func _trail(t: float) -> Vector2:
+	var amp := (size.x - 110.0) / 2.0
+	return Vector2(size.x / 2 + sin(t * 0.85 + world) * amp, HEADER_H + t * ROW_H + ROW_H / 2 - 6)
+
 func _draw() -> void:
 	var col: Color = Levels.WORLDS[world].color
 	var bg := StyleBoxFlat.new()
 	bg.set_corner_radius_all(Design.R_LG)
-	bg.bg_color = col.darkened(0.55)
+	bg.bg_color = col.darkened(0.5)
+	bg.set_border_width_all(4)
+	bg.border_width_bottom = 8
+	bg.border_color = col.darkened(0.7)
 	bg.shadow_size = 8
 	bg.shadow_color = Color(0, 0, 0, 0.3)
 	bg.shadow_offset = Vector2(0, 4)
 	draw_style_box(bg, Rect2(Vector2.ZERO, size))
-	Design.draw_vgradient(self, Rect2(8, HEADER_H - 10, size.x - 16, size.y - HEADER_H), Color(col, 0.0), Color(col, 0.22))
+	Design.draw_vgradient(self, Rect2(8, HEADER_H - 10, size.x - 16, size.y - HEADER_H), Color(1, 1, 1, 0.0), Color(col.darkened(0.2), 0.35))
 	_draw_decor(col)
 	# Header: world name, level/star counts, progress bar.
 	var f := Design.bold_font()
 	var prog := Progress.world_progress(world)
-	draw_string_outline(f, Vector2(0, 40), L.t(Levels.WORLDS[world].name), HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, 8, Design.OUTLINE)
-	draw_string(f, Vector2(0, 40), L.t(Levels.WORLDS[world].name), HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, col.lightened(0.35))
+	if _art:
+		draw_texture_rect(_art, Rect2((size.x - ART) / 2, 10, ART, ART), false)
+	draw_string_outline(f, Vector2(0, 40 + 158), L.t(Levels.WORLDS[world].name), HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, 8, Design.OUTLINE)
+	draw_string(f, Vector2(0, 40 + 158), L.t(Levels.WORLDS[world].name), HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, col.lightened(0.35))
 	var info := L.t("%d/%d   ★ %d/%d") % [prog.done, Levels.PER_WORLD, prog.stars, Levels.PER_WORLD * 3]
-	draw_string(f, Vector2(0, 64), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, Design.CAPTION, Design.TEXT_DIM)
-	var bar := Rect2(40, 74, size.x - 80, 8)
+	draw_string_outline(f, Vector2(0, 64 + 158), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, Design.CAPTION, 4, Design.OUTLINE)
+	draw_string(f, Vector2(0, 64 + 158), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, Design.CAPTION, Design.TEXT)
+	var bar := Rect2(40, 74 + 158, size.x - 80, 8)
 	draw_style_box(Design.flat(Color(0, 0, 0, 0.35), 4), bar)
 	if prog.done > 0:
 		draw_style_box(Design.flat(Design.GOLD, 4), Rect2(bar.position, Vector2(bar.size.x * prog.done / Levels.PER_WORLD, 8)))
@@ -90,14 +97,22 @@ func _draw() -> void:
 	for i in _buttons.size():
 		if not _buttons[i].disabled:
 			reached = i
-	for i in _centers.size() - 1:
-		var a := _centers[i]
-		var b := _centers[i + 1]
-		if i < reached:
-			draw_line(a, b, Color(0, 0, 0, 0.25), 16, true)
-			draw_line(a, b, Color(col.lightened(0.5), 0.9), 10, true)
-		else:
-			draw_dashed_line(a, b, Color(1, 1, 1, 0.2), 6, 10)
+	if _centers.is_empty():
+		return
+	var done := PackedVector2Array()
+	var ahead := PackedVector2Array()
+	for k in (_centers.size() - 1) * 8 + 1:
+		var p := _trail(k / 8.0)
+		if k <= reached * 8:
+			done.append(p)
+		if k >= reached * 8:
+			ahead.append(p)
+	draw_polyline(ahead, Color(0, 0, 0, 0.12), 26, true)  # soft dirt road
+	draw_polyline(ahead, Color(1, 1, 1, 0.55), 18, true)
+	if done.size() > 1:
+		draw_polyline(done, Color(0, 0, 0, 0.18), 28, true)
+		draw_polyline(done, Design.GOLD, 20, true)
+		draw_polyline(done, Color(1, 1, 1, 0.45), 6, true)
 
 ## Theme art per world, deterministic, simple shapes.
 func _draw_decor(col: Color) -> void:
@@ -140,13 +155,13 @@ func _draw_decor(col: Color) -> void:
 func _paint_node(ci: Control, sz: Vector2, n: int, stars: int, unlocked: bool, current: bool, col: Color) -> void:
 	var c := sz / 2 - Vector2(0, 4)
 	var r := sz.x * 0.4
-	var face := Design.GOLD if current else (col if unlocked else Color("#3A3366"))
+	var face := Design.GOLD if current else (col if unlocked else Color("#A79FCB"))
 	ci.draw_circle(c + Vector2(0, 5), r, face.darkened(0.45))  # 3D base
 	ci.draw_circle(c, r, face)
 	ci.draw_circle(c + Vector2(-r * 0.3, -r * 0.35), r * 0.25, Color(1, 1, 1, 0.3))
 	var f := Design.bold_font()
 	if not unlocked:
-		Icons.draw(ci, "lock", c, r * 1.1, Color(1, 1, 1, 0.45))
+		Icons.draw(ci, "lock", c, r * 1.1, Color(1, 1, 1, 0.85))
 		return
 	var txt_col := Design.OUTLINE if current else Design.TEXT
 	ci.draw_string_outline(f, c + Vector2(-r, 8), str(n), HORIZONTAL_ALIGNMENT_CENTER, r * 2, 22, 5 if not current else 0, Design.OUTLINE)

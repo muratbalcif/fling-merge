@@ -14,3 +14,9 @@ export_presets.cfg
 
 # Monetization: production identifiers stay local
 config/monetization.production.cfg
+
+# Android signing: never commit keystores
+*.jks
+*.keystore
+# Android Gradle build template (installed by tools/release.sh from the export templates)
+android/

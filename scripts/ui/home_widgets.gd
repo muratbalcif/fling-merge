@@ -2,7 +2,7 @@
 ## bar. Everything is a DrawButton (themed Button + drawn content), sized by containers.
 class_name HomeWidgets
 
-const CARD_COLORS := {"campaign": Color("#FF9A3C"), "modes": Color("#3EE6C1"), "themes": Color("#4DA8FF")}
+const CARD_COLORS := {"campaign": Color("#FF9A3C"), "modes": Color("#22C3A6"), "themes": Color("#4D8BFF")}
 
 ## Press feedback for any button: quick squash on down, springy release.
 static func add_press_scale(b: Control, amount := 0.94) -> void:
@@ -85,19 +85,23 @@ static func category_card(id: String, title: String, subtitle: String, cb: Calla
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_stretch_ratio = 1.0
 	b.tooltip_text = title
-	var tint: Color = CARD_COLORS.get(id, Design.SECONDARY)
+	var tint: Color = CARD_COLORS.get(id, Design.SECONDARY).darkened(0.25)
 	b.painter = func(ci: Control, sz: Vector2):
 		var down := 3.0 if b.is_pressed() else 0.0
-		ci.draw_style_box(Design.flat(Color(0, 0, 0, 0.3), Design.R_MD), Rect2(Vector2(0, 6), sz - Vector2(0, 2)))
+		ci.draw_style_box(Design.flat(tint.darkened(0.35), Design.R_MD), Rect2(Vector2(0, 6), sz - Vector2(0, 2)))  # 3D lip
 		var face := Rect2(Vector2(0, down), sz - Vector2(0, 6))
-		ci.draw_style_box(Design.flat(Design.SURFACE, Design.R_MD), face)
+		ci.draw_style_box(Design.flat(tint, Design.R_MD), face)
+		var shine := Design.flat(tint.lightened(0.18), Design.R_MD)
+		shine.corner_radius_bottom_left = 0
+		shine.corner_radius_bottom_right = 0
+		ci.draw_style_box(shine, Rect2(face.position, Vector2(face.size.x, face.size.y * 0.45)))
 		var art := Rect2(face.position + Vector2(8, 8), Vector2(face.size.x - 16, face.size.y * 0.5))
-		ci.draw_style_box(Design.flat(Color(tint, 0.28), Design.R_SM + 4), art)
+		ci.draw_style_box(Design.flat(Color(1, 1, 1, 0.9), Design.R_SM + 4), art)  # white sticker behind the art
 		_card_art(ci, id, art, tint)
 		var f := Design.bold_font()
 		var ty := art.end.y + 22
 		ci.draw_string(f, Vector2(4, ty), L.t(title), HORIZONTAL_ALIGNMENT_CENTER, sz.x - 8, 15, Design.TEXT)
-		ci.draw_string(f, Vector2(4, ty + 20), L.t(subtitle), HORIZONTAL_ALIGNMENT_CENTER, sz.x - 8, 12, tint.lightened(0.3))
+		ci.draw_string(f, Vector2(4, ty + 20), L.t(subtitle), HORIZONTAL_ALIGNMENT_CENTER, sz.x - 8, 12, Color(1, 1, 1, 0.9))
 	b.pressed.connect(cb)
 	add_press_scale(b)
 	return b
@@ -110,11 +114,11 @@ static func _card_art(ci: Control, id: String, r: Rect2, tint: Color) -> void:
 			var pts := [c + Vector2(-s * 0.55, s * 0.25), c + Vector2(-s * 0.15, -s * 0.1),
 					c + Vector2(s * 0.2, s * 0.2), c + Vector2(s * 0.5, -s * 0.22)]
 			for i in pts.size() - 1:
-				ci.draw_line(pts[i], pts[i + 1], Color(1, 1, 1, 0.5), 3.0)
+				ci.draw_line(pts[i], pts[i + 1], Color(tint, 0.5), 3.0)
 			for i in pts.size():
 				ci.draw_circle(pts[i], 7, tint if i < 3 else Design.GOLD)
 				ci.draw_circle(pts[i], 3, Design.TEXT)
-			Icons.draw(ci, "map", c + Vector2(0, 2), s * 0.4, Color(1, 1, 1, 0.85))
+			Icons.draw(ci, "map", c + Vector2(0, 2), s * 0.4, Color(tint, 0.6))
 		"modes":  # three mini fruits in a fan
 			for i in 3:
 				var p := c + Vector2((i - 1) * s * 0.36, (0.08 if i != 1 else -0.06) * s)

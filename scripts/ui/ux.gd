@@ -76,6 +76,25 @@ func fade_in(n: CanvasItem, dur := 0.2) -> void:
 	n.modulate.a = 0.0
 	n.create_tween().tween_property(n, "modulate:a", 1.0, dur)
 
+## Card entrance: the page's blocks pop in one after another (top to bottom).
+func stagger_in(c: Control) -> void:
+	if reduced_motion():
+		return
+	var kids := c.get_children().filter(func(k): return k is Control)
+	for k in kids:
+		k.modulate.a = 0.0
+	await get_tree().process_frame  # sizes are known after one layout pass
+	for i in kids.size():
+		var k: Control = kids[i]
+		if not is_instance_valid(k):
+			continue
+		k.pivot_offset = k.size / 2.0
+		k.scale = Vector2.ONE * 0.9
+		var d := minf(i * 0.05, 0.4)
+		var tw := k.create_tween().set_parallel()
+		tw.tween_property(k, "scale", Vector2.ONE, 0.34).set_delay(d).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(k, "modulate:a", 1.0, 0.2).set_delay(d)
+
 ## Screen transition: content slides up slightly while fading in.
 func page_in(c: Control) -> void:
 	if reduced_motion():

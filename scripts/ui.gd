@@ -468,6 +468,7 @@ func _ad_offer(box: Control, text: String, cb: Callable) -> Button:
 	b.text = L.t("AD ▶  %s") % L.t(text)
 	b.theme_type_variation = "GoldButton"
 	b.custom_minimum_size = Vector2(0, 54)
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # long (e.g. Turkish) offers wrap instead of widening the modal
 	b.tooltip_text = "Optional: plays a short advertisement"
 	b.pressed.connect(func():
 		b.disabled = true
@@ -507,6 +508,7 @@ func _wide_button(text: String, variation: String, cb: Callable) -> Button:
 	b.text = text
 	b.theme_type_variation = variation
 	b.custom_minimum_size = Vector2(0, 60)
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.pressed.connect(cb)
 	return b
 

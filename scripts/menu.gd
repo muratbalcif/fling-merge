@@ -39,7 +39,26 @@ func _ready() -> void:
 	_safe.add_child(frame)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	frame.add_child(_scroll)
+	# Soft fade at the scroll area's top and bottom edges instead of a hard cut: the
+	# mask's alpha (a vertical gradient) clips the scrolled content.
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.035, 0.965, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = fade
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	gt.width = 4
+	gt.height = 256
+	var mask := TextureRect.new()
+	mask.texture = gt
+	mask.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mask.stretch_mode = TextureRect.STRETCH_SCALE
+	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	mask.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.add_child(mask)
+	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mask.add_child(_scroll)
 	var nav_sb := Design.flat(Color(Design.OUTLINE, 0.85), Design.R_LG, Design.SHADOW_2)
 	nav_sb.set_content_margin_all(Design.S_XS)
 	_nav.add_theme_stylebox_override("panel", nav_sb)
@@ -53,7 +72,11 @@ func _ready() -> void:
 	_celebrate_level_up.call_deferred()  # level-ups earned during the last game
 	var start: String = GameState.return_page if GameState.return_page in PAGES else "home"
 	GameState.return_page = ""
-	show_page(start)
+	var routed := NotificationManager.take_route()  # opened from a notification
+	show_page(routed if routed in PAGES else start)
+	NotificationManager.changed.connect(_on_notifications_changed)
+	if NotificationManager.should_show_prompt():
+		_show_notification_prompt.call_deferred()
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(_popup):
@@ -109,6 +132,8 @@ func show_page(page: String, animate := true) -> void:
 	_build_nav()
 	if animate:
 		UX.page_in(_page)
+		if page != "home":  # home has its own entrance
+			UX.stagger_in(_page)
 
 ## Rebuilds the open page in place (no animation, same scroll position).
 func _rebuild_page() -> void:
@@ -213,7 +238,7 @@ func _build_modes() -> void:
 ## One card per registered mode: art, name, description, progress, lock state, play buttons.
 func _mode_card(m: Dictionary) -> void:
 	var accent := Color(m.color)
-	var card := UIKit.card(_page, accent.darkened(0.55).lerp(Design.SURFACE, 0.5))
+	var card := UIKit.toy_card(_page, accent)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", Design.S_M)
 	row.add_child(ModeArt.new(m.art, accent))
@@ -222,13 +247,19 @@ func _mode_card(m: Dictionary) -> void:
 	var name := UIKit.label(m.name, 22, Design.TEXT, false)
 	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(name)
-	col.add_child(UIKit.label(m.desc, UIKit.SIZE_SMALL, UIKit.DIM, false))
+	var desc := UIKit.label(m.desc, UIKit.SIZE_SMALL, Design.TEXT, false)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(desc)
 	var st := GameState.mode_stat(m.id)
 	var levels := GameModeRegistry.level_count(m.id)
 	var prog := L.t("Best %d") % GameState.bests.get(m.id, st.best)
 	if levels > 0:
 		prog += L.t("  ·  Level %d/%d") % [mini(st.level, levels), levels]
-	col.add_child(UIKit.label(prog, UIKit.SIZE_SMALL, Design.GOLD, false))
+	var chip := PanelContainer.new()
+	chip.theme_type_variation = "ChipPanel"
+	chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	chip.add_child(UIKit.label(prog, UIKit.SIZE_SMALL, Design.GOLD, false))
+	col.add_child(chip)
 	row.add_child(col)
 	card.add_child(row)
 	if not GameModeRegistry.is_unlocked(m.id):
@@ -240,11 +271,10 @@ func _mode_card(m: Dictionary) -> void:
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", Design.S_S)
 	if m.id != "target_hunt":
-		btns.add_child(UIKit.button("Play" if levels == 0 else "Endless", _start_mode.bind(m.id, 0), 56,
-				"PrimaryButton" if levels == 0 else ""))
+		btns.add_child(UIKit.button("Play" if levels == 0 else "Endless", _start_mode.bind(m.id, 0), 56, "LightButton"))
 	if levels > 0:
 		var n := mini(st.level, levels)
-		btns.add_child(UIKit.button(L.t("Level %d ▶") % n, _start_mode.bind(m.id, n), 56, "PrimaryButton"))
+		btns.add_child(UIKit.button(L.t("Level %d ▶") % n, _start_mode.bind(m.id, n), 56, "GoldButton"))
 	card.add_child(btns)
 
 func _start_mode(id: String, level: int) -> void:
@@ -289,7 +319,7 @@ func _show_level_popup(n: int) -> void:
 	for i in 3:
 		srow.add_child(UIKit.icon("star" if i < stars else "star_empty", 40, Design.GOLD if i < stars else Color(1, 1, 1, 0.5)))
 	box.add_child(srow)
-	var goal := UIKit.card(box, Color(0, 0, 0, 0.25))
+	var goal := UIKit.plain_card(box, Color(0, 0, 0, 0.25))
 	goal.add_child(UIKit.label("GOAL", UIKit.SIZE_SMALL, UIKit.DIM))
 	goal.add_child(UIKit.label(cfg.description, 20))
 	var t: Dictionary = cfg.stars
@@ -604,6 +634,7 @@ func _build_settings() -> void:
 		GameState.reduced_motion = v
 		GameState.save_stats())
 	_language_row(box)
+	_notifications_card()
 	_privacy_card()
 	_page.add_child(UIKit.button("Show intro again", func():
 		GameState.intro_done = false
@@ -613,6 +644,68 @@ func _build_settings() -> void:
 		GameState.onboarding_done = false
 		GameState.save_stats()
 		_start_level(Levels.id_for(1)), 56))
+
+# --- Notifications -------------------------------------------------------------------------
+
+## Our own explanation first; the OS dialog only after "Enable Notifications".
+func _show_notification_prompt() -> void:
+	if is_instance_valid(_popup):
+		return
+	NotificationManager.mark_prompt_shown()
+	var box := _open_modal()
+	box.add_child(UIKit.title("Don't Miss Your Rewards!"))
+	box.add_child(UIKit.label("Let us remind you about daily missions and new things to play.", UIKit.SIZE_BODY, UIKit.DIM))
+	box.add_child(UIKit.button("Enable Notifications", func():
+		_close_popup()
+		NotificationManager.request_permission(), 56, "PrimaryButton"))
+	box.add_child(UIKit.button("Not Now", _close_popup, 48, "FlatButton"))
+
+func _on_notifications_changed() -> void:
+	if current_page == "settings":
+		_rebuild_page()
+
+func _notifications_card() -> void:
+	var nm = NotificationManager
+	var box := UIKit.card(_page)
+	box.add_child(UIKit.label("NOTIFICATIONS", UIKit.SIZE_SMALL, UIKit.DIM, false))
+	if not nm.provider.is_available():
+		box.add_child(UIKit.label("Notifications aren't supported on this device.", UIKit.SIZE_SMALL, UIKit.DIM))
+		return
+	if not nm.has_permission():
+		var row := HBoxContainer.new()
+		var l := UIKit.label("Notification permission not granted", UIKit.SIZE_SMALL, Design.GOLD, false)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(l)
+		var allow := UIKit.button("Allow", nm.request_permission, 44, "PrimaryButton")
+		allow.size_flags_horizontal = Control.SIZE_SHRINK_END
+		allow.custom_minimum_size.x = 120
+		row.add_child(allow)
+		box.add_child(row)
+	_toggle(box, "Enable Notifications", nm.notifications_enabled, func(v): nm.set_enabled(v))
+	if not nm.notifications_enabled:
+		return
+	_toggle(box, "Daily Mission Reminders", nm.daily_mission_enabled, func(v): nm.set_kind_enabled("daily_mission", v))
+	_toggle(box, "Comeback Reminders", nm.comeback_enabled, func(v): nm.set_kind_enabled("comeback", v))
+	_toggle(box, "Collection Reminders", nm.collection_enabled, func(v): nm.set_kind_enabled("collection", v))
+	var time_row := HBoxContainer.new()
+	time_row.add_theme_constant_override("separation", Design.S_S)
+	var tl := UIKit.label("Reminder Time", UIKit.SIZE_BODY, Design.TEXT, false)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	time_row.add_child(tl)
+	# half-hour steps between 09:00 and 20:30 (quiet hours are never offered)
+	var step := func(d: int):
+		var m: int = clampi(nm.preferred_hour * 60 + nm.preferred_minute + d * 30, nm.MIN_HOUR * 60, nm.MAX_HOUR * 60 + 30)
+		nm.set_time(m / 60, m % 60)
+	for part in [["−", -1], ["", 0], ["+", 1]]:
+		if part[1] == 0:
+			time_row.add_child(UIKit.label("%02d:%02d" % [nm.preferred_hour, nm.preferred_minute], 22, Design.GOLD, false))
+			continue
+		var b := UIKit.button(part[0], step.bind(part[1]), 44)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_END
+		b.custom_minimum_size.x = 52
+		time_row.add_child(b)
+	box.add_child(time_row)
 
 func _language_row(parent: Control) -> void:
 	parent.add_child(UIKit.label("Language", UIKit.SIZE_SMALL, UIKit.DIM, false))
@@ -646,17 +739,27 @@ func _build_themes() -> void:
 	_page.add_child(UIKit.label("Pick the objects you merge. Unlock themes with Merge Coins you earn by playing.", UIKit.SIZE_SMALL, UIKit.DIM))
 	for id in Themes.ORDER:
 		var t := Themes.info(id)
-		var box := UIKit.card(_page, Color(t.bg[1]).lerp(Design.SURFACE, 0.35))
+		var box := UIKit.toy_card(_page, theme_color(id))
 		var head := HBoxContainer.new()
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(UIKit.label(t.name, 22, Color(t.accent), false))
-		col.add_child(UIKit.label(t.tagline, UIKit.SIZE_SMALL, UIKit.DIM, false))
+		col.add_child(UIKit.label(t.name, 24, Design.TEXT, false))
+		col.add_child(UIKit.label(t.tagline, UIKit.SIZE_SMALL, Design.TEXT, false))
 		head.add_child(col)
 		var prog := Progress.theme_progress(id)
-		head.add_child(UIKit.label("%d/%d" % [prog.found, prog.total], UIKit.SIZE_SMALL, UIKit.DIM, false))
+		var pc := PanelContainer.new()
+		pc.theme_type_variation = "ChipPanel"
+		pc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		pc.add_child(UIKit.label("%d%%" % prog.percent, UIKit.SIZE_SMALL, Design.GOLD, false))
+		head.add_child(pc)
 		box.add_child(head)
-		box.add_child(theme_preview(id))
+		box.add_child(CharacterStrip.new(id))
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 12)
+		bar.max_value = prog.total
+		bar.value = prog.found
+		box.add_child(bar)
 		if not Monetization.theme_unlocked(id):
 			_theme_unlock_row(box, id)
 			continue
@@ -665,9 +768,14 @@ func _build_themes() -> void:
 			GameState.theme_id = id
 			GameState.save_stats()
 			Audio.play("reward")
-			_rebuild_page(), 52, "" if chosen else "PrimaryButton")
+			_rebuild_page(), 52, "LightButton" if chosen else "GoldButton")
 		b.disabled = chosen
 		box.add_child(b)
+
+## Bright card color per theme (the scenery's sky, "classic" gets the brand violet).
+static func theme_color(id: String) -> Color:
+	return {"fruit": Color("#FF7A5C"), "drink": Color("#22B8E0"), "sweet": Color("#F06AB0"),
+			"animal": Color("#4DBB5A")}.get(id, Color("#7C5CFF"))
 
 ## Preview strip: theme background with its 7 objects, smallest to largest.
 static func theme_preview(id: String) -> Control:
@@ -702,7 +810,7 @@ func _build_collection() -> void:
 	for id in Themes.ORDER:
 		var t := Themes.info(id)
 		var prog := Progress.theme_progress(id)
-		var box := UIKit.card(_page)
+		var box := UIKit.toy_card(_page, theme_color(id))
 		var head := HBoxContainer.new()
 		var name_l := UIKit.label(t.name, 20, Color(t.accent), false)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL

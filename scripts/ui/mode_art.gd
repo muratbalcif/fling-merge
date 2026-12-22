@@ -5,11 +5,14 @@ extends Control
 var kind := "sling"
 var accent := Color.WHITE
 var _t := 0.0
+var _tex: Texture2D
 
 func _init(k := "sling", col := Color.WHITE) -> void:
 	kind = k
 	accent = col
-	custom_minimum_size = Vector2(84, 84)
+	_tex = _art(k)  # load before drawing: a texture first loaded inside _draw renders blank that frame
+	custom_minimum_size = Vector2(108, 108)
+	size_flags_vertical = Control.SIZE_SHRINK_BEGIN  # stays square next to long descriptions
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _ready() -> void:
@@ -22,11 +25,21 @@ func _process(delta: float) -> void:
 func _fruit(at: Vector2, r: float, lvl: int) -> void:
 	Orb.draw_orb(self, at, r, lvl, "", Splash.art_theme())
 
+static func _art(k: String) -> Texture2D:
+	var path := "res://assets/ui/modes/%s.png" % k
+	return load(path) if ResourceLoader.exists(path) else null
+
 func _draw() -> void:
 	var s := size
 	var c := s / 2.0
-	draw_circle(c, s.x * 0.48, Color(accent, 0.25))
 	var b := sin(_t * 3.0)
+	var tex := _tex
+	if tex:  # illustrated scene (assets/ui/modes, tools/gen_ui_art.py), gently bobbing
+		draw_texture_rect(tex, Rect2(Vector2(2, 2 + b * 2), s - Vector2(4, 4)), false)
+		return
+	draw_circle(c + Vector2(0, 4), s.x * 0.48, Color(0, 0, 0, 0.15))  # soft drop shadow
+	draw_circle(c, s.x * 0.48, Color(1, 1, 1, 0.92))  # white "sticker" so the art pops on its colored card
+	draw_circle(c, s.x * 0.42, Color(accent, 0.22))
 	match kind:
 		"sling":
 			var w := Color("#8B5A2B")

@@ -6,19 +6,19 @@ class_name Design
 
 # --- Color ---
 const PRIMARY := Color("#FF4F8B")       # candy pink: main actions
-const SECONDARY := Color("#6A4BE8")     # violet: secondary actions
+const SECONDARY := Color("#7C5CFF")     # violet: secondary actions
 const GOLD := Color("#FFC93C")          # rewards, stars, coins
 const SUCCESS := Color("#3EE6A0")
 const DANGER := Color("#FF4D5E")
-const BG_TOP := Color("#4A23A8")
-const BG_BOTTOM := Color("#160C46")
-const SURFACE := Color("#2C1D78")       # cards
-const SURFACE_HI := Color("#4630A8")    # buttons on cards
-const MODAL := Color("#35208E")
-const MODAL_RIM := Color("#9B7BFF")
+const BG_TOP := Color("#3B2A9E")
+const BG_BOTTOM := Color("#170E48")
+const SURFACE := Color("#3A2A9A")       # cards
+const SURFACE_HI := Color("#5A44D0")    # buttons on cards
+const MODAL := Color("#34248C")
+const MODAL_RIM := Color("#B9A5FF")
 const TEXT := Color("#FFFFFF")
-const TEXT_DIM := Color("#CFC4FF")
-const OUTLINE := Color("#1E0F5C")
+const TEXT_DIM := Color("#D6CCFF")
+const OUTLINE := Color("#2A1570")
 const SCRIM := Color(0.04, 0.01, 0.15, 0.7)
 
 # --- Type scale ---
@@ -77,6 +77,10 @@ static func theme() -> Theme:
 	t.default_font_size = BODY
 	t.set_color("font_color", "Label", TEXT)
 	t.set_color("font_outline_color", "Label", OUTLINE)
+	t.set_constant("outline_size", "Label", 3)  # text stays readable on bright scenery
+	for bt in ["Button", "CheckButton"]:
+		t.set_color("font_outline_color", bt, OUTLINE)
+		t.set_constant("outline_size", bt, 3)
 	_label_variant(t, "TitleLabel", TITLE, TEXT, 8)
 	_label_variant(t, "HeroLabel", HERO, TEXT, 12)
 	_label_variant(t, "CaptionLabel", CAPTION, TEXT_DIM, 0)
@@ -85,12 +89,15 @@ static func theme() -> Theme:
 	_buttons(t, "PrimaryButton", PRIMARY, TEXT)
 	t.set_type_variation("GoldButton", "Button")
 	_buttons(t, "GoldButton", GOLD, OUTLINE)
+	t.set_type_variation("LightButton", "Button")  # white candy button for use on colored cards
+	_buttons(t, "LightButton", Color("#FFFFFF"), OUTLINE)
+	t.set_constant("outline_size", "LightButton", 0)
 	t.set_type_variation("FlatButton", "Button")
 	for s in ["normal", "hover", "pressed", "disabled", "focus"]:
 		t.set_stylebox(s, "FlatButton", StyleBoxEmpty.new())
-	t.set_stylebox("panel", "PanelContainer", _padded(flat(SURFACE, R_LG, SHADOW_1), S_M))
+	t.set_stylebox("panel", "PanelContainer", card_box(SURFACE, S_M))
 	t.set_type_variation("CardPanel", "PanelContainer")
-	t.set_stylebox("panel", "CardPanel", _padded(flat(SURFACE, R_LG, SHADOW_1), S_M + 2))
+	t.set_stylebox("panel", "CardPanel", card_box(SURFACE, S_M + 2))
 	t.set_type_variation("ModalPanel", "PanelContainer")
 	var modal := _padded(flat(MODAL, R_LG, SHADOW_2), S_L)
 	modal.set_border_width_all(5)
@@ -114,6 +121,16 @@ static func theme() -> Theme:
 	t.set_font_size("font_size", "CheckButton", BODY)
 	_theme = t
 	return t
+
+## Toy-like card: glossy rim and a darker 3D lip at the bottom, like the buttons.
+static func card_box(color: Color, margin: int) -> StyleBoxFlat:
+	var sb := flat(color, R_LG, SHADOW_2)
+	sb.set_border_width_all(3)
+	sb.border_width_bottom = 7
+	sb.border_color = color.darkened(0.3)
+	sb.set_content_margin_all(margin)
+	sb.content_margin_bottom = margin + 4
+	return sb
 
 static func _label_variant(t: Theme, name: String, size: int, color: Color, outline: int) -> void:
 	t.set_type_variation(name, "Label")

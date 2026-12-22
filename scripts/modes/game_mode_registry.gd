@@ -18,9 +18,9 @@ const MODES := [
 	{"id": "conveyor", "name": "Conveyor Merge", "desc": "Fruit rides a belt. Tap to drop it at the right time.",
 		"icon": "next", "art": "belt", "scene": MAIN_SCENE, "unlock_games": 4, "levels": 12, "color": "#A779FF"},
 	{"id": "time_attack", "name": "Time Attack", "desc": "Score big in 2 minutes.",
-		"icon": "slow", "art": "sling", "scene": MAIN_SCENE, "unlock_games": 0, "levels": 0, "color": "#FFC93C"},
+		"icon": "slow", "art": "timer", "scene": MAIN_SCENE, "unlock_games": 0, "levels": 0, "color": "#FFC93C"},
 	{"id": "relax", "name": "Relax", "desc": "No line, no timer.",
-		"icon": "palette", "art": "sling", "scene": MAIN_SCENE, "unlock_games": 0, "levels": 0, "color": "#6A4BE8"},
+		"icon": "palette", "art": "relax", "scene": MAIN_SCENE, "unlock_games": 0, "levels": 0, "color": "#6A4BE8"},
 ]
 
 static func get_mode(id: String) -> Dictionary:
