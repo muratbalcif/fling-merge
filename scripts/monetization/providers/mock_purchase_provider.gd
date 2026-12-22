@@ -39,5 +39,5 @@ func redeliver(txn: Dictionary) -> void:
 func finish(txn: Dictionary, _consumable: bool) -> void:
 	finished.append(txn.id)
 
-func restore() -> void:
+func restore(_user_initiated := false) -> void:
 	restore_finished.emit.call_deferred(available, owned.duplicate())

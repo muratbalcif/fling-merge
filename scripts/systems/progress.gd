@@ -6,6 +6,8 @@ extends Node
 signal coins_changed(coins: int)
 signal achievement_unlocked(def: Dictionary)
 signal object_discovered(def: Dictionary)
+signal xp_changed(xp: int)
+signal level_up(level: int, reward: Dictionary)
 
 const VERSION := 1
 const HISTORY_LIMIT := 200
@@ -28,6 +30,10 @@ var special_merges := 0
 var owned: Array = []
 var selected := {}
 var discovered := {}   # theme object id -> true (collection book)
+var xp := 0             # player XP (profile level is derived from it)
+var player_name := "Player"  # local nickname only (no accounts)
+var pending_level_ups: Array = []  # level-ups not celebrated yet (menu shows them)
+var collection_seen := 0  # discovered.size() when the collection page was last opened
 
 func _ready() -> void:
 	load_progress()
@@ -106,8 +112,10 @@ func complete_level(id: String, stars: int, score: int) -> Dictionary:
 	unlocked = maxi(unlocked, mini(cfg.index + 1, Levels.COUNT))
 	var before := coins
 	grant("level:" + id, {"coins": 20 + 5 * cfg.world})
+	add_xp(ProgressData.XP.level, "level:" + id)
 	for s in range(prev.stars + 1, stars + 1):
 		grant("star:%s:%d" % [id, s], {"coins": STAR_COINS})
+		add_xp(ProgressData.XP.star, "star:%s:%d" % [id, s])
 	for m in range(STAR_MILESTONE, total_stars() + 1, STAR_MILESTONE):
 		grant("stars_milestone:%d" % m, {"coins": STAR_MILESTONE_COINS})
 	_bump("levels", 1)
@@ -130,8 +138,9 @@ func record_merge(new_level: int, points: int, special: bool) -> void:
 	check_achievements()
 	save_progress()
 
-func record_game() -> void:
+func record_game(score := 0) -> void:
 	_bump("games", 1)
+	add_xp(game_xp(score))
 	check_achievements()
 	save_progress()
 
@@ -176,9 +185,14 @@ func claim_mission(id: String) -> bool:
 			return false
 		if grant("mission:%s:%s" % [daily.date, id], def.reward):
 			m.claimed = true
+			add_xp(ProgressData.XP.mission, "mission:%s:%s" % [daily.date, id])
 			save_progress()
 			return true
 	return false
+
+## Today's missions not yet claimed (home nav badge).
+func open_missions() -> int:
+	return missions().filter(func(m): return not m.claimed).size()
 
 func claimable_missions() -> int:
 	return missions().filter(func(m): return not m.claimed and m.progress >= mission_def(m.id).target).size()
@@ -217,6 +231,7 @@ func check_achievements() -> void:
 			continue
 		achievements[def.id] = true
 		grant("ach:" + def.id, {"coins": def.coins})
+		add_xp(ProgressData.XP.ach, "ach:" + def.id)
 		achievement_unlocked.emit(def)
 	_refresh_cosmetics()
 
@@ -249,8 +264,89 @@ func _refresh_cosmetics() -> void:
 			continue
 		var u: Dictionary = it.unlock
 		if u.is_empty() or (u.has("stars") and total_stars() >= u.stars) \
-				or (u.has("achievement") and achievements.has(u.achievement)):
+				or (u.has("achievement") and achievements.has(u.achievement)) \
+				or (u.has("level") and player_level() >= u.level) \
+				or (u.has("discover") and discovered.has(u.discover)):
 			owned.append(it.id)
+
+# --- Player XP / level ------------------------------------------------------------
+
+## XP for one finished game: a small base plus points, capped (ProgressData.XP).
+static func game_xp(score: int) -> int:
+	var x: Dictionary = ProgressData.XP
+	return mini(x.game + maxi(score, 0) / x.game_per_points, x.game_cap)
+
+## Adds XP. With an event id it pays once ever ("xp:" + id in claimed). Level-ups pay their
+## reward once each, queue a celebration and emit level_up. Returns the levels gained.
+func add_xp(amount: int, event_id := "") -> int:
+	if amount <= 0:
+		return 0
+	if event_id != "":
+		if claimed.has("xp:" + event_id):
+			return 0
+		claimed["xp:" + event_id] = true
+	var before := player_level()
+	xp += amount
+	var gained := player_level() - before
+	for l in range(before + 1, before + gained + 1):
+		var reward := level_reward(l)
+		grant("player_level:%d" % l, reward)
+		pending_level_ups.append(l)
+		level_up.emit(l, reward)
+	_refresh_cosmetics()
+	save_progress()
+	xp_changed.emit(xp)
+	return gained
+
+static func level_reward(level: int) -> Dictionary:
+	return ProgressData.LEVEL_REWARDS.get(level, ProgressData.LEVEL_REWARD_DEFAULT)
+
+## XP to go from level n to n+1.
+static func xp_for_next(level: int) -> int:
+	return ProgressData.LEVEL_XP_BASE + ProgressData.LEVEL_XP_STEP * (level - 1)
+
+static func level_for_xp(total: int) -> int:
+	var lvl := 1
+	var rest := total
+	while rest >= xp_for_next(lvl) and lvl < 999:
+		rest -= xp_for_next(lvl)
+		lvl += 1
+	return lvl
+
+func player_level() -> int:
+	return level_for_xp(xp)
+
+## {level, total, into, need}: XP inside the current level and XP that level needs.
+func level_progress() -> Dictionary:
+	var lvl := 1
+	var rest := xp
+	while rest >= xp_for_next(lvl) and lvl < 999:
+		rest -= xp_for_next(lvl)
+		lvl += 1
+	return {"level": lvl, "total": xp, "into": rest, "need": xp_for_next(lvl)}
+
+func set_player_name(n: String) -> bool:
+	n = n.strip_edges().left(16)
+	if n.is_empty():
+		return false
+	player_name = n
+	save_progress()
+	return true
+
+## Saves from before XP existed: credit XP for rewards already earned (same once-only ids),
+## so nothing is lost and replaying old content never pays twice.
+func _backfill_xp() -> void:
+	for k in claimed.keys():
+		var kind: String = str(k).get_slice(":", 0)
+		if kind in ["level", "star", "ach", "mission", "mode_level"] and not claimed.has("xp:" + k):
+			claimed["xp:" + k] = true
+			xp += ProgressData.XP[kind]
+	for id in discovered:
+		if not claimed.has("xp:discover:" + id):
+			claimed["xp:discover:" + id] = true
+			xp += ProgressData.XP.discover
+	for l in range(2, player_level() + 1):  # earned levels pay their reward too (once each)
+		grant("player_level:%d" % l, level_reward(l))
 
 # --- Collection ---------------------------------------------------------------------
 
@@ -260,9 +356,20 @@ func discover(theme: String, level: int) -> bool:
 	if discovered.has(id) or not Themes.is_valid(theme):
 		return false
 	discovered[id] = true
+	add_xp(ProgressData.XP.discover, "discover:" + id)
+	_refresh_cosmetics()
 	save_progress()
 	object_discovered.emit(Themes.object(theme, level))
 	return true
+
+## Objects found since the collection page was last opened (home nav dot).
+func new_discoveries() -> int:
+	return maxi(discovered.size() - collection_seen, 0)
+
+func mark_collection_seen() -> void:
+	if collection_seen != discovered.size():
+		collection_seen = discovered.size()
+		save_progress()
 
 func is_discovered(theme: String, level: int) -> bool:
 	return discovered.has(Themes.object_id(theme, level))
@@ -289,6 +396,10 @@ func load_progress() -> void:
 	owned = []
 	selected = Cosmetics.DEFAULTS.duplicate()
 	discovered = {}
+	collection_seen = 0
+	xp = 0
+	player_name = "Player"
+	pending_level_ups = []
 	var cfg := ConfigFile.new()
 	var err := cfg.load(save_path)
 	if err != OK:
@@ -322,13 +433,24 @@ func load_progress() -> void:
 	for id in _read(cfg, "collection", "discovered", TYPE_ARRAY, []):
 		if typeof(id) == TYPE_STRING and id in known:
 			discovered[id] = true
+	# Older saves have no marker: treat everything already found as seen (no false badge).
+	collection_seen = clampi(_read(cfg, "collection", "seen", TYPE_INT, discovered.size()), 0, discovered.size())
 	owned = _read(cfg, "cosmetics", "owned", TYPE_ARRAY, []).filter(func(x):
 		return typeof(x) == TYPE_STRING and not Cosmetics.get_item(x).is_empty())
 	var sel: Dictionary = _read(cfg, "cosmetics", "selected", TYPE_DICTIONARY, {})
 	_refresh_cosmetics()
 	for t in sel:
-		if Cosmetics.TYPES.has(t) and is_owned(str(sel[t])):
+		if Cosmetics.DEFAULTS.has(t) and is_owned(str(sel[t])):
 			selected[t] = sel[t]
+	var nm: Variant = cfg.get_value("profile", "name", "Player")
+	if typeof(nm) == TYPE_STRING and not nm.strip_edges().is_empty():
+		player_name = nm.strip_edges().left(16)
+	if cfg.has_section_key("profile", "xp"):
+		xp = maxi(_read(cfg, "profile", "xp", TYPE_INT, 0), 0)
+	else:
+		_backfill_xp()  # older save: no XP yet
+		save_progress()
+	_refresh_cosmetics()
 
 func save_progress() -> bool:
 	var cfg := ConfigFile.new()
@@ -344,6 +466,9 @@ func save_progress() -> bool:
 	cfg.set_value("cosmetics", "owned", owned)
 	cfg.set_value("cosmetics", "selected", selected)
 	cfg.set_value("collection", "discovered", discovered.keys())
+	cfg.set_value("collection", "seen", collection_seen)
+	cfg.set_value("profile", "xp", xp)
+	cfg.set_value("profile", "name", player_name)
 	var err := cfg.save(save_path)
 	if err != OK:
 		push_warning("could not save progress: %s" % error_string(err))

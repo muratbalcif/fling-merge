@@ -8,16 +8,16 @@ class_name Objectives
 static func rows(obj: Dictionary, s: Dictionary) -> Array:
 	var out := []
 	if obj.has("target_score"):
-		out.append({"text": "Score %d/%d" % [mini(s.score, obj.target_score), obj.target_score],
+		out.append({"text": L.t("Score %d/%d") % [mini(s.score, obj.target_score), obj.target_score],
 				"done": s.score >= obj.target_score})
 	if obj.has("merges"):
-		out.append({"text": "Merges %d/%d" % [mini(s.merges, obj.merges), obj.merges],
+		out.append({"text": L.t("Merges %d/%d") % [mini(s.merges, obj.merges), obj.merges],
 				"done": s.merges >= obj.merges})
 	if obj.has("min_level"):
-		out.append({"text": "Make Lv%d (best %d)" % [obj.min_level, s.max_level],
+		out.append({"text": L.t("Make Lv%d (best %d)") % [obj.min_level, s.max_level],
 				"done": s.max_level >= obj.min_level})
 	if obj.has("break_obstacles"):
-		out.append({"text": "Break %d/%d" % [mini(s.broken, obj.break_obstacles), obj.break_obstacles],
+		out.append({"text": L.t("Break %d/%d") % [mini(s.broken, obj.break_obstacles), obj.break_obstacles],
 				"done": s.broken >= obj.break_obstacles})
 	return out
 
@@ -29,15 +29,15 @@ static func is_met(obj: Dictionary, s: Dictionary) -> bool:
 static func describe(obj: Dictionary) -> String:
 	var parts: PackedStringArray = []
 	if obj.has("target_score"):
-		parts.append("Score %d" % obj.target_score)
+		parts.append(L.t("Score %d") % obj.target_score)
 	if obj.has("merges"):
-		parts.append("%d merge%s" % [obj.merges, "" if obj.merges == 1 else "s"])
+		parts.append(L.t("1 merge") if obj.merges == 1 else L.t("%d merges") % obj.merges)
 	if obj.has("min_level"):
-		parts.append("Make Lv%d" % obj.min_level)
+		parts.append(L.t("Make Lv%d") % obj.min_level)
 	if obj.has("break_obstacles"):
-		parts.append("Break %d" % obj.break_obstacles)
+		parts.append(L.t("Break %d") % obj.break_obstacles)
 	if obj.has("max_launches"):
-		parts.append("≤%d launches" % obj.max_launches)
+		parts.append(L.t("≤%d launches") % obj.max_launches)
 	if obj.has("time_limit"):
 		parts.append("%ds" % int(obj.time_limit))
 	return "  ·  ".join(parts)

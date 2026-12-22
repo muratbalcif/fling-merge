@@ -10,7 +10,6 @@ func _init(level_no := 0) -> void:
 	id = "fruit_rain"
 	title = "Fruit Rain"
 	control = "drop"
-	allowed_powerups = ["bomb", "slow", "shuffle"]  # undo is slingshot-specific
 	level = level_no
 	target = level_target(level_no)
 
@@ -23,7 +22,7 @@ func on_merge(new_level: int) -> void:
 		main.end_game("LEVEL COMPLETE!", true)
 
 func objective_text() -> String:
-	return "Level %d · %d / %d" % [level, GameState.score, target] if target > 0 else ""
+	return L.t("Level %d · %d / %d") % [level, GameState.score, target] if target > 0 else ""
 
 func on_won() -> Dictionary:
 	return GameModes.level_won(id, level, GameModeRegistry.level_count(id), _stars())

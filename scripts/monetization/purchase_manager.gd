@@ -113,7 +113,7 @@ func restore() -> void:
 	if not available:
 		restore_result.emit(false, 0)
 		return
-	provider.restore()
+	provider.restore(true)
 
 func _on_restore(ok: bool, owned: Array) -> void:
 	if not ok:

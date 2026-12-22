@@ -42,6 +42,7 @@ var muted := false
 var haptics := true
 var theme_id := Themes.DEFAULT  # selected merge-object theme (visual only)
 var reduced_motion := false
+var language := ""  # "" = device language, else "en"/"tr"
 var onboarding_done := false
 var intro_done := false  # first-launch intro screens (Splash -> Intro -> Menu)
 
@@ -135,6 +136,7 @@ func load_stats() -> void:
 	muted = false
 	haptics = true
 	reduced_motion = false
+	language = ""
 	onboarding_done = false
 	intro_done = false
 	var cfg := ConfigFile.new()
@@ -162,6 +164,8 @@ func load_stats() -> void:
 	var th: Variant = cfg.get_value("settings", "theme", Themes.DEFAULT)
 	theme_id = th if typeof(th) == TYPE_STRING and Themes.is_valid(th) else Themes.DEFAULT
 	reduced_motion = cfg.get_value("settings", "reduced_motion", false) == true
+	var lang: Variant = cfg.get_value("settings", "language", "")
+	language = lang if lang in L.LANGS else ""
 	# Saves from before onboarding existed belong to returning players: don't show it to them.
 	onboarding_done = cfg.get_value("settings", "onboarding_done", games_played > 0) == true
 	intro_done = cfg.get_value("settings", "intro_done", games_played > 0) == true
@@ -186,6 +190,7 @@ func save_stats() -> bool:
 	cfg.set_value("settings", "haptics", haptics)
 	cfg.set_value("settings", "theme", theme_id)
 	cfg.set_value("settings", "reduced_motion", reduced_motion)
+	cfg.set_value("settings", "language", language)
 	cfg.set_value("settings", "onboarding_done", onboarding_done)
 	cfg.set_value("settings", "intro_done", intro_done)
 	for id in mode_stats:

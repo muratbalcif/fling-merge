@@ -25,7 +25,6 @@ func _init(level_no := 0) -> void:
 	control = "conveyor"
 	allow_specials = true
 	allowed_specials = ["bonus", "rainbow"]  # special fruit bonuses
-	allowed_powerups = ["bomb", "slow", "shuffle"]
 	level = level_no
 	target = 0 if level_no <= 0 else 120 + 110 * level_no
 	layout = LAYOUTS[(level_no - 1) % LAYOUTS.size()] if level_no > 0 else "straight"
@@ -63,9 +62,9 @@ func _check_target() -> void:
 		main.end_game("LEVEL COMPLETE!", true)
 
 func objective_text() -> String:
-	var t := "Perfect x%d" % timing_combo if timing_combo >= 2 else ""
+	var t := L.t("Perfect x%d") % timing_combo if timing_combo >= 2 else ""
 	if target > 0:
-		return "Level %d · %d / %d" % [level, GameState.score, target] + ("  " + t if t != "" else "")
+		return L.t("Level %d · %d / %d") % [level, GameState.score, target] + ("  " + t if t != "" else "")
 	return t
 
 func on_won() -> Dictionary:

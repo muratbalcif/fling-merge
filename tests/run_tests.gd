@@ -5,13 +5,15 @@ extends SceneTree
 
 const SUITES := ["res://tests/test_phase1.gd", "res://tests/test_phase2.gd", "res://tests/test_phase3.gd",
 		"res://tests/test_phase4.gd", "res://tests/test_phase5.gd",
-		"res://tests/test_monetization.gd", "res://tests/test_intro.gd", "res://tests/test_modes.gd"]
+		"res://tests/test_monetization.gd", "res://tests/test_intro.gd", "res://tests/test_modes.gd",
+		"res://tests/test_home.gd", "res://tests/test_profile.gd", "res://tests/test_i18n.gd", "res://tests/test_powerups_all.gd"]
 const TEST_SAVE := "user://test_save.cfg"
 const TEST_PROGRESS := "user://test_progress.cfg"
 const TEST_SHOP := "user://test_shop.cfg"
 
 func _initialize() -> void:
 	var gs := root.get_node("GameState")
+	TranslationServer.set_locale("en")  # tests assert English source strings
 	gs.save_path = TEST_SAVE
 	root.get_node("Progress").save_path = TEST_PROGRESS  # never touch the player's real progress
 	root.get_node("Monetization").save_path = TEST_SHOP

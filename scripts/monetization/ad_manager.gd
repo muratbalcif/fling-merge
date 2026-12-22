@@ -51,7 +51,7 @@ func start() -> void:
 	provider.initialize(consent.ad_options())
 
 ## Debug builds only: ad lifecycle lines in user://ad_debug.log (readable from the device).
-func _dbg(msg: String) -> void:
+static func _dbg(msg: String) -> void:
 	if not OS.is_debug_build() or OS.has_feature("editor"):
 		return
 	var f := FileAccess.open("user://ad_debug.log", FileAccess.READ_WRITE if FileAccess.file_exists("user://ad_debug.log") else FileAccess.WRITE)

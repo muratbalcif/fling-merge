@@ -15,6 +15,7 @@ static func start(tree: SceneTree, id: String, level := 0, diff := Difficulty.DE
 static func level_won(id: String, level: int, count: int, stars: int) -> Dictionary:
 	var before: int = Progress.coins
 	Progress.grant("mode_level:%s:%d" % [id, level], {"coins": 20})
+	Progress.add_xp(ProgressData.XP.mode_level, "mode_level:%s:%d" % [id, level])
 	for s in range(1, stars + 1):
 		Progress.grant("mode_star:%s:%d:%d" % [id, level, s], {"coins": 5})
 	var next := str(level + 1) if level < count else ""

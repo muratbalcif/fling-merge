@@ -48,13 +48,13 @@ static func text(goal: Dictionary, theme: String) -> String:
 	match str(goal.get("type", "")):
 		"make":
 			var name: String = Themes.object(theme, int(goal.level)).name
-			return "Make %d × %s" % [int(goal.count), name] if int(goal.count) > 1 else "Make a %s" % name
+			return L.t("Make %d × %s") % [int(goal.count), L.t(name)] if int(goal.count) > 1 else L.t("Make a %s") % L.t(name)
 		"merges":
-			return "Merge %d times" % int(goal.value)
+			return L.t("Merge %d times") % int(goal.value)
 		"score":
-			return "Reach %d points" % int(goal.value)
+			return L.t("Reach %d points") % int(goal.value)
 		"chain":
-			return "Chain %d merges in one move" % int(goal.value)
+			return L.t("Chain %d merges in one move") % int(goal.value)
 	return ""
 
 ## 1 star for completing; 2/3 when moves used are within the thresholds [3★, 2★].

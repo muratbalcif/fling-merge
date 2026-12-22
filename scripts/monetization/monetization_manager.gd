@@ -28,7 +28,7 @@ func _ready() -> void:
 		Progress.load_progress()  # re-validate cosmetic selections now that bundles are known
 	use_providers(_make_ad_provider(), _make_purchase_provider())
 	consent.changed.connect(save_state)
-	start.call_deferred()  # never block startup
+	get_tree().create_timer(1.0).timeout.connect(start)  # never block startup
 
 ## Tests inject configured mocks here.
 func use_providers(ad: AdProvider, purchase: PurchaseProvider) -> void:

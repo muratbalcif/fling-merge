@@ -78,7 +78,7 @@ func _ready() -> void:
 	_theme_label.theme_type_variation = "CaptionLabel"
 	_theme_label.add_theme_font_size_override("font_size", 12)
 	_theme_label.add_theme_color_override("font_color", Color(Themes.info(GameState.theme_id).accent))
-	_theme_label.text = Themes.info(GameState.theme_id).name.to_upper()
+	_theme_label.text = L.t(Themes.info(GameState.theme_id).name).to_upper()
 	_theme_label.visible = GameState.theme_id != Themes.DEFAULT
 	for l: Label in [_score, _best, _theme_label]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -192,11 +192,11 @@ func setup(mode: GameMode) -> void:
 	_time_chip.visible = mode.hud_time() >= 0.0
 	_mode_has_best = GameState.bests.has(GameState.mode_id)
 	_best.visible = _mode_has_best
-	_best.text = "BEST %d" % GameState.best
+	_best.text = L.t("BEST %d") % GameState.best
 
 func set_next(cfg: Dictionary) -> void:
 	_next_cfg = cfg
-	_next_kind.text = OrbData.SPECIALS[cfg.kind].name.to_upper() if cfg.kind != "" else ""
+	_next_kind.text = L.t(OrbData.SPECIALS[cfg.kind].name).to_upper() if cfg.kind != "" else ""
 	_next_kind.visible = cfg.kind != ""
 	_next.queue_redraw()
 
@@ -235,7 +235,7 @@ func refresh_powerups(pm: PowerUps) -> void:
 		var by_ad := pm.can_watch_for(id)
 		b.disabled = not aiming and not pm.can_use(id) and not by_ad
 		b.theme_type_variation = "PrimaryButton" if aiming else ""
-		b.tooltip_text = "Cancel bomb" if aiming else ("Watch an ad for +1 " if by_ad else "") + PowerUps.DATA[id].name
+		b.tooltip_text = "Cancel bomb" if aiming else (L.t("Watch an ad for +1 %s") % L.t(PowerUps.DATA[id].name) if by_ad else PowerUps.DATA[id].name)
 		b.set_badge(DrawButton.AD_BADGE if by_ad else pm.uses_left(id))
 
 func is_game_over_visible() -> bool:
@@ -251,7 +251,7 @@ func _draw_next() -> void:
 func _on_score(s: int) -> void:
 	_score.text = str(s)
 	if _mode_has_best and s >= GameState.best and s > 0:
-		_best.text = "BEST %d" % s
+		_best.text = L.t("BEST %d") % s
 	if s > 0 and not GameState.reduced_motion:
 		_score.pivot_offset = _score.size / 2.0
 		var tw := _score.create_tween()
@@ -260,7 +260,7 @@ func _on_score(s: int) -> void:
 
 ## Combo grows with the chain; its color changes each step (the number carries the meaning).
 func _on_combo(c: int) -> void:
-	_combo.text = "COMBO x%d!" % c if c >= 2 else ""
+	_combo.text = L.t("COMBO x%d!") % c if c >= 2 else ""
 	if c >= 2 and c != _last_combo:
 		_combo.add_theme_color_override("font_color", [Design.GOLD, Design.PRIMARY, Design.SUCCESS][c % 3])
 		if not GameState.reduced_motion:
@@ -273,7 +273,7 @@ func _on_combo(c: int) -> void:
 	_last_combo = c
 
 func _on_achievement(def: Dictionary) -> void:
-	_toast.text = "★ %s   +%d coins" % [def.name, def.coins]
+	_toast.text = L.t("★ %s   +%d coins") % [L.t(def.name), def.coins]
 	Audio.play("reward")
 	_toast_box.reset_size()
 	_toast_box.position.x = (get_viewport().get_visible_rect().size.x - _toast_box.size.x) / 2.0
@@ -286,7 +286,7 @@ func _on_achievement(def: Dictionary) -> void:
 ## "NEW! Pineapple": the collection object pops in, then fades away.
 func _on_discovered(def: Dictionary) -> void:
 	_discovery_def = def
-	_discovery_text.text = "NEW!  %s" % def.name
+	_discovery_text.text = L.t("NEW!  %s") % L.t(def.name)
 	_discovery_icon.queue_redraw()
 	Audio.play("discover")
 	_discovery_box.visible = true
@@ -360,7 +360,7 @@ func _on_game_over(s: int, b: int) -> void:
 	_ad_button = null
 	if won and info.get("coins", 0) > 0 and MonetizationConfig.get_value("double_level_coins") \
 			and Monetization.ads.rewarded_available():
-		_ad_button = _ad_offer(box, "Watch an ad: +%d coins" % info.coins, func(): double_requested.emit())
+		_ad_button = _ad_offer(box, L.t("Watch an ad: +%d coins") % info.coins, func(): double_requested.emit())
 	elif not won and main.has_method("can_offer_continue") and main.can_offer_continue():
 		_ad_button = _ad_offer(box, "Watch an ad to continue", func(): continue_requested.emit())
 	var row := _icon_row(box)
@@ -465,7 +465,7 @@ func _icon_row(box: Control) -> HBoxContainer:
 ## Ad offer button: says "ad" in its text and carries an AD tag, never looks like a plain action.
 func _ad_offer(box: Control, text: String, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = "AD ▶  " + text
+	b.text = L.t("AD ▶  %s") % L.t(text)
 	b.theme_type_variation = "GoldButton"
 	b.custom_minimum_size = Vector2(0, 54)
 	b.tooltip_text = "Optional: plays a short advertisement"

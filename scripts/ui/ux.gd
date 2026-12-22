@@ -11,6 +11,7 @@ var _last_haptic := 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().root.theme = Design.theme()
+	L.apply(GameState.language)
 	get_tree().node_added.connect(_on_node_added)
 
 func reduced_motion() -> bool:

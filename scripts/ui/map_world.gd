@@ -34,7 +34,7 @@ func setup(w: int) -> void:
 		b.theme_type_variation = "FlatButton"
 		b.size = Vector2(NODE, NODE)
 		b.disabled = not unlocked
-		b.tooltip_text = "Level %d" % n
+		b.tooltip_text = L.t("Level %d") % n
 		b.painter = func(ci: Control, sz: Vector2): _paint_node(ci, sz, n, stars, unlocked, current, color)
 		b.pressed.connect(func(): level_pressed.emit(n))
 		add_child(b)
@@ -77,9 +77,9 @@ func _draw() -> void:
 	# Header: world name, level/star counts, progress bar.
 	var f := Design.bold_font()
 	var prog := Progress.world_progress(world)
-	draw_string_outline(f, Vector2(0, 40), Levels.WORLDS[world].name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, 8, Design.OUTLINE)
-	draw_string(f, Vector2(0, 40), Levels.WORLDS[world].name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, col.lightened(0.35))
-	var info := "%d/%d   ★ %d/%d" % [prog.done, Levels.PER_WORLD, prog.stars, Levels.PER_WORLD * 3]
+	draw_string_outline(f, Vector2(0, 40), L.t(Levels.WORLDS[world].name), HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, 8, Design.OUTLINE)
+	draw_string(f, Vector2(0, 40), L.t(Levels.WORLDS[world].name), HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, col.lightened(0.35))
+	var info := L.t("%d/%d   ★ %d/%d") % [prog.done, Levels.PER_WORLD, prog.stars, Levels.PER_WORLD * 3]
 	draw_string(f, Vector2(0, 64), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, Design.CAPTION, Design.TEXT_DIM)
 	var bar := Rect2(40, 74, size.x - 80, 8)
 	draw_style_box(Design.flat(Color(0, 0, 0, 0.35), 4), bar)
@@ -158,4 +158,4 @@ func _paint_node(ci: Control, sz: Vector2, n: int, stars: int, unlocked: bool, c
 		else:
 			Icons.draw(ci, "star_empty", sc, 15, Color(1, 1, 1, 0.45 if stars > 0 else 0.0))
 	if current:
-		ci.draw_string(f, c + Vector2(-r, r + 14), "PLAY", HORIZONTAL_ALIGNMENT_CENTER, r * 2, 11, Design.GOLD)
+		ci.draw_string(f, c + Vector2(-r, r + 14), L.t("PLAY"), HORIZONTAL_ALIGNMENT_CENTER, r * 2, 11, Design.GOLD)

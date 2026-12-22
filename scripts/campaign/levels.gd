@@ -52,7 +52,7 @@ static func _build(n: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = n * 7919
 	var obj := {}
-	var name := "%s %d" % [world.name.get_slice(" ", 0), (n - 1) % PER_WORLD + 1]
+	var name := "%s %d" % [L.t(world.name).get_slice(" ", 0), (n - 1) % PER_WORLD + 1]
 	if n <= TUTORIAL.size():
 		obj = TUTORIAL[n - 1].objective.duplicate()
 		name = TUTORIAL[n - 1].name
@@ -73,13 +73,7 @@ static func _build(n: int) -> Dictionary:
 	var breakables := obstacles.filter(func(o): return o.type == "breakable").size()
 	if breakables > 0 and n % 3 == 0:
 		obj.break_obstacles = breakables
-	var powerups: Array = PowerUps.DATA.keys()
-	if n < 6:
-		powerups = []
-	elif n < 11:
-		powerups = ["undo"]
-	elif n < 21:
-		powerups = ["undo", "shuffle"]
+	var powerups: Array = PowerUps.DATA.keys()  # every level offers all four
 	return {
 		"id": id_for(n), "index": n, "world": w, "name": name,
 		"difficulty": "easy" if n <= TUTORIAL.size() else world.difficulty,

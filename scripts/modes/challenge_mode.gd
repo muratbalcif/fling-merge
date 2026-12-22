@@ -21,8 +21,6 @@ func _init(cfg: Dictionary, target_mult := 1.0) -> void:
 	title = cfg.name
 	allowed_specials = cfg.get("specials", [])
 	allow_specials = not allowed_specials.is_empty()
-	if cfg.has("powerups"):
-		allowed_powerups = cfg.powerups
 	danger_time = objective.get("danger_grace", danger_time)
 	time_left = objective.get("time_limit", -1.0)
 	warn_at = 15.0 if time_left > 0 else 0.0
@@ -86,5 +84,5 @@ func objective_text() -> String:
 	for r in Objectives.rows(objective, stats()):
 		parts.append(("✓ " if r.done else "") + r.text)
 	if objective.has("max_launches"):
-		parts.append("Launches %d/%d" % [launches, objective.max_launches])
+		parts.append(L.t("Launches %d/%d") % [launches, objective.max_launches])
 	return "  ·  ".join(parts)

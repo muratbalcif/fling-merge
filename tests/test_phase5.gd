@@ -161,7 +161,7 @@ func test_menu_drag_scrolls_without_clicking() -> void:
 	# A plain tap still works.
 	menu.show_page("home")
 	await wait_frames(3)
-	var play: Button = menu._page.find_children("*", "Button", true, false).filter(func(b): return b.text == "PLAY")[0]
+	var play: Button = menu._page.find_children("*", "Button", true, false).filter(func(b): return b.tooltip_text == "Play")[0]
 	var c := play.get_global_rect().get_center()
 	var tapped := [false]
 	play.pressed.disconnect(play.pressed.get_connections()[0].callable)

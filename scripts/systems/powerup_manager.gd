@@ -1,5 +1,6 @@
 ## Power-ups: undo, bomb (tap to aim), slow motion, shuffle.
-## Stock lives in GameState.powerups (saved); "per_game" caps uses per run.
+## Every game starts with "per_game" free uses of each; saved stock (GameState.powerups,
+## from rewards and ads) is spent only after the free uses run out.
 class_name PowerUps
 extends Node2D
 
@@ -32,8 +33,11 @@ func _exit_tree() -> void:
 func count(id: String) -> int:
 	return GameState.powerups.get(id, 0)
 
+func free_left(id: String) -> int:
+	return maxi(0, DATA[id].per_game - used.get(id, 0))
+
 func uses_left(id: String) -> int:
-	return mini(count(id), DATA[id].per_game - used.get(id, 0))
+	return free_left(id) + count(id)
 
 ## False when the current mode/level does not offer this power-up.
 func is_allowed(id: String) -> bool:
@@ -79,8 +83,8 @@ func use(id: String) -> bool:
 
 ## Out of stock but still usable this game: an optional rewarded ad gives +1.
 func can_watch_for(id: String) -> bool:
-	return not GameState.is_over and is_allowed(id) and count(id) <= 0 \
-			and used.get(id, 0) < DATA[id].per_game and Monetization.ads.rewarded_available()
+	return not GameState.is_over and is_allowed(id) and uses_left(id) <= 0 \
+			and Monetization.ads.rewarded_available()
 
 ## Game pauses during the ad; the power-up is granted (and used) only after the SDK reward.
 func _watch_for(id: String) -> bool:
@@ -99,7 +103,8 @@ func _watch_for(id: String) -> bool:
 	return ok
 
 func _consume(id: String) -> void:
-	GameState.powerups[id] = count(id) - 1
+	if free_left(id) <= 0:
+		GameState.powerups[id] = count(id) - 1
 	used[id] = used.get(id, 0) + 1
 	GameState.save_stats()
 	Audio.play("powerup")
@@ -130,6 +135,8 @@ func _undo_valid() -> bool:
 func _set_targeting(on: bool) -> void:
 	targeting = on
 	main.slingshot.input_enabled = not on
+	if main.controller:
+		main.controller.set_process_unhandled_input(not on)
 	_target_pos = main.jar.global_position + Vector2(0, 200)
 	queue_redraw()
 	changed.emit()

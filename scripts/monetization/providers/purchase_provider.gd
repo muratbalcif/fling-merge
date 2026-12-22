@@ -29,5 +29,5 @@ func purchase(product_id: String) -> void:
 func finish(_txn: Dictionary, _consumable: bool) -> void:
 	pass
 
-func restore() -> void:
+func restore(_user_initiated := false) -> void:
 	restore_finished.emit.call_deferred(false, [])

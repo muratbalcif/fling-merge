@@ -91,7 +91,7 @@ func drop() -> bool:
 	best.linear_velocity = Vector2(mode.belt_speed() * _dir * 0.3, 40)
 	var bonus := mode.on_drop_timing(dx)
 	if bonus > 0:
-		main.effects.float_text(best.global_position, "PERFECT +%d" % bonus, Design.GOLD)
+		main.effects.float_text(best.global_position, L.t("PERFECT +%d") % bonus, Design.GOLD)
 		Audio.play("star")
 	launched.emit(best)
 	return true

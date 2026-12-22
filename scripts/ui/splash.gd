@@ -33,6 +33,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", Design.S_L)
 	add_child(box)
 	var logo := Logo.new()
+	logo.fruits = false  # the splash has its own falling fruit
 	box.add_child(logo)
 	_art.custom_minimum_size = Vector2(0, 150)
 	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE

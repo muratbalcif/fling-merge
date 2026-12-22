@@ -122,7 +122,7 @@ func _on_launched(orb: Orb) -> void:
 ## Puts the last launched orb back in the slingshot. Caller (PowerUps) checks it is safe.
 func undo_launch(snap: Dictionary) -> void:
 	_reload_timer.stop()
-	var waiting: Orb = slingshot.take_orb()
+	var waiting: Orb = _holder().take_orb()
 	if waiting:
 		spawner.push_front(next_cfg)  # keep the upcoming sequence intact
 		next_cfg = {"level": waiting.level, "kind": waiting.kind}
@@ -138,7 +138,7 @@ func undo_launch(snap: Dictionary) -> void:
 			o.danger_time = 0.0
 			o.sleeping = false
 	mode.on_undo_launch()
-	slingshot.load_orb(_spawn(snap.level, slingshot.global_position, snap.kind))
+	_holder().load_orb(_spawn(snap.level, controller.hold_position() if controller else slingshot.global_position, snap.kind))
 	ui.set_next(next_cfg)
 
 ## New orb in the slingshot grows in with a little overshoot (draw-only).
@@ -273,7 +273,7 @@ func end_game(reason: String, won := false) -> void:
 	GameState.record_mode_result(mode.id, GameState.score, won, mode.merges,
 			int(GameState.end_info.get("coins", 0)), int(GameState.end_info.get("level", 0)))
 	GameState.trigger_game_over()
-	Progress.record_game()
+	Progress.record_game(GameState.score)
 	Audio.play("challenge_complete" if won else "game_over")
 	get_tree().paused = true
 

@@ -34,7 +34,7 @@ func test_level_unlocking() -> void:
 func test_campaign_play_completes_level() -> void:
 	await new_game("campaign", "L002")  # goal: N merges
 	check(main.mode is CampaignMode, "campaign mode not created")
-	check(main.get_node("UI")._pu_buttons.undo.visible == false, "power-up shown on a level without it")
+	check(main.get_node("UI")._pu_buttons.undo.visible, "power-up hidden on an early level")
 	main.mode.merges = Levels.get_by_id("L002").objective.merges - 1  # one merge short of the goal
 	var a = main._spawn(1, Vector2(100, 100))
 	var b = main._spawn(1, Vector2(140, 100))
@@ -55,10 +55,13 @@ func test_replay_improves_stars_never_lowers() -> void:
 	var r1 := await _win_level("L004", 999)
 	check(r1.stars == 1, "first run stars %d" % r1.stars)
 	var coins_after_first: int = Progress.coins
+	var lvl_before: int = Progress.player_level()
 	var r2 := await _win_level("L004", cfg.stars.three.max_launches)  # replay
 	check(r2.stars == 3 and Progress.level_stars("L004") == 3, "replay did not improve stars")
 	check(Progress.claimed.has("star:L004:2") and Progress.claimed.has("star:L004:3"), "new stars not paid")
 	var expected: int = 2 * Progress.STAR_COINS + 25  # + "Perfect!" achievement for the first 3-star level
+	for l in range(lvl_before + 1, Progress.player_level() + 1):  # player level-ups pay too
+		expected += int(Progress.level_reward(l).get("coins", 0))
 	check(Progress.coins - coins_after_first == expected, "replay paid %d" % (Progress.coins - coins_after_first))
 	var before: int = Progress.coins
 	await _win_level("L004", 999)

@@ -21,7 +21,9 @@ var _grid := Control.new()
 var _score_l: Label
 var _moves_l: Label
 var _goal_l: Label
-var _undo_b: Button
+var _pu_b := {}
+var _pu_used := {}
+var bombing := false  # Bomb armed: the next tap on the board explodes there
 var _end_layer: Control
 
 func _ready() -> void:
@@ -47,6 +49,7 @@ func _setup_model() -> void:
 	model.setup(size, seed_value, int(level.get("start", 6)), specials, 2 if size == 5 else 3)
 	model.merged.connect(_on_merged)
 	model.spawned.connect(_pop)
+	model.undos_left = 1 << 20  # undo is limited by the shared power-up counts instead
 
 ## Special cells at seeded positions (rocks block a cell, x2 doubles merge points).
 static func place_specials(size: int, rocks: int, x2: int, seed_value: int) -> Dictionary:
@@ -89,7 +92,7 @@ func _build_ui() -> void:
 	var title_col := VBoxContainer.new()
 	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var m := GameModeRegistry.get_mode(mode_id)
-	title_col.add_child(UIKit.label(m.name + (" · Level %d" % level_no if level_no > 0 else ""), 22, Design.TEXT))
+	title_col.add_child(UIKit.label(m.name + (L.t(" · Level %d") % level_no if level_no > 0 else ""), 22, Design.TEXT))
 	_score_l = UIKit.label("", UIKit.SIZE_BODY, Design.GOLD)
 	title_col.add_child(_score_l)
 	top.add_child(title_col)
@@ -114,19 +117,33 @@ func _build_ui() -> void:
 	_grid.gui_input.connect(_on_grid_input)
 	ar.add_child(_grid)
 
-	_undo_b = UIKit.button("", _undo, 60)
-	col.add_child(_undo_b)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", Design.S_M)
+	for id in PowerUps.DATA:
+		var b := DrawButton.icon(id, Vector2(64, 64), "", PowerUps.DATA[id].name)
+		b.pressed.connect(use_powerup.bind(id))
+		row.add_child(b)
+		_pu_b[id] = b
+	col.add_child(row)
 
 func _refresh() -> void:
-	_score_l.text = "Score %d" % model.score + ("   Best %d" % GameState.bests.get(mode_id, 0) if level.is_empty() else "")
+	_score_l.text = L.t("Score %d") % model.score + (L.t("   Best %d") % GameState.bests.get(mode_id, 0) if level.is_empty() else "")
 	if goal().is_empty():
 		_goal_l.text = "Merge as much as you can before the board fills up!"
 	else:
 		var p := TargetHunt.progress(goal(), model)
 		_goal_l.text = "%s   %d / %d" % [TargetHunt.text(goal(), theme_name), mini(p[0], p[1]), p[1]]
-	_moves_l.text = ("Moves left: %d" % moves_left()) if moves_left() >= 0 else "Moves: %d" % model.moves_used
-	_undo_b.text = "Undo (%d left)" % model.undos_left
-	_undo_b.disabled = finished or not model.can_undo()
+	_moves_l.text = (L.t("Moves left: %d") % moves_left()) if moves_left() >= 0 else L.t("Moves: %d") % model.moves_used
+	if model.calm_moves > 0:
+		_moves_l.text += "   " + L.t("Slow-Mo: no new fruit for %d moves") % model.calm_moves
+	for id in _pu_b:
+		var b: DrawButton = _pu_b[id]
+		var aiming: bool = id == "bomb" and bombing
+		b.disabled = not aiming and not can_use(id)
+		b.theme_type_variation = "PrimaryButton" if aiming else ""
+		b.tooltip_text = "Cancel bomb" if aiming else PowerUps.DATA[id].name
+		b.set_badge(uses_left(id))
 	_grid.queue_redraw()
 
 # --- Input -----------------------------------------------------------------------------
@@ -141,6 +158,11 @@ func cell_at(p: Vector2) -> int:
 
 func _on_grid_input(e: InputEvent) -> void:
 	if finished:
+		return
+	if bombing and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if not e.pressed:
+			bomb_at(cell_at(e.position))
+		_grid.accept_event()
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		var c := cell_at(e.position)
@@ -188,10 +210,55 @@ func try_move(from: int, to: int) -> bool:
 	_check_end()
 	return true
 
-func _undo() -> void:
-	if not finished and model.undo():
-		_sel = -1
+# --- Power-ups: per_game free uses each game, then the saved stock ----------------------
+
+func uses_left(id: String) -> int:
+	return maxi(0, PowerUps.DATA[id].per_game - _pu_used.get(id, 0)) + GameState.powerups.get(id, 0)
+
+func can_use(id: String) -> bool:
+	if finished or uses_left(id) <= 0:
+		return false
+	match id:
+		"undo": return model.can_undo()
+		"slow": return model.calm_moves == 0 and not model.is_full()
+		"shuffle": return model.fruit_cells().size() >= 2
+	return not model.fruit_cells().is_empty()
+
+func use_powerup(id: String) -> bool:
+	if id == "bomb" and bombing:
+		bombing = false  # pressing again cancels
 		_refresh()
+		return true
+	if not can_use(id):
+		return false
+	match id:
+		"undo":
+			model.undo()
+		"bomb":
+			bombing = true
+			_refresh()
+			return true
+		"slow":
+			model.calm_moves = 3
+		"shuffle":
+			model.shuffle()
+	_consume(id)
+	return true
+
+func bomb_at(c: int) -> void:
+	bombing = false
+	if c >= 0 and model.bomb(c) > 0:
+		_consume("bomb")
+	_refresh()
+
+func _consume(id: String) -> void:
+	if PowerUps.DATA[id].per_game - _pu_used.get(id, 0) <= 0:
+		GameState.powerups[id] = GameState.powerups.get(id, 0) - 1
+	_pu_used[id] = _pu_used.get(id, 0) + 1
+	GameState.save_stats()
+	Audio.play("powerup")
+	_sel = -1
+	_refresh()
 
 func _on_merged(cell: int, new_level: int, _pts: int, chain: int) -> void:
 	Audio.play(Themes.info(theme_name).sound)
@@ -200,7 +267,7 @@ func _on_merged(cell: int, new_level: int, _pts: int, chain: int) -> void:
 	if new_level <= OrbData.MAX_LEVEL:
 		Progress.discover(theme_name, new_level)
 	if chain >= 2:
-		_combo_text("COMBO x%d" % chain)
+		_combo_text(L.t("COMBO x%d") % chain)
 	_pop(cell)
 
 func _pop(cell: int) -> void:
@@ -247,7 +314,7 @@ func _finish(won: bool, reason: String) -> void:
 	GameState.record_mode_result(mode_id, model.score, won, model.merges, int(info.get("coins", 0)), level_no if won else 0)
 	GameState.games_played += 1
 	GameState.save_stats()
-	Progress.record_game()
+	Progress.record_game(model.score)
 	Monetization.ads.note_level_completed()
 	Audio.play("challenge_complete" if won else "game_over")
 	_refresh()
@@ -270,10 +337,10 @@ func _show_end(won: bool, reason: String, info: Dictionary) -> void:
 	panel.add_child(box)
 	box.add_child(UIKit.label(reason, 30, Design.SUCCESS if won else Design.PRIMARY))
 	if info.has("stars"):
-		box.add_child(UIKit.label("★".repeat(info.stars) + "☆".repeat(3 - info.stars) + "  (%d/3 stars)" % info.stars, 26, Design.GOLD))
-	box.add_child(UIKit.label("Score %d" % model.score, 22, Design.TEXT))
+		box.add_child(UIKit.label("★".repeat(info.stars) + "☆".repeat(3 - info.stars) + L.t("  (%d/3 stars)") % info.stars, 26, Design.GOLD))
+	box.add_child(UIKit.label(L.t("Score %d") % model.score, 22, Design.TEXT))
 	if int(info.get("coins", 0)) > 0:
-		box.add_child(UIKit.label("+%d coins" % info.coins, UIKit.SIZE_BODY, Design.GOLD))
+		box.add_child(UIKit.label(L.t("+%d coins") % info.coins, UIKit.SIZE_BODY, Design.GOLD))
 	if info.get("next_id", "") != "":
 		box.add_child(UIKit.button("Next level", _go_level.bind(int(info.next_id)), 60, "PrimaryButton"))
 	box.add_child(UIKit.button("Try again" if not won else "Play again", _restart, 56))

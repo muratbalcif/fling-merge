@@ -61,7 +61,7 @@ func test_settings_replay_resets() -> void:
 	await tree.process_frame
 	var found := false
 	for b in menu._page.find_children("*", "Button", true, false):
-		if b.text == "Tanıtımı Yeniden Göster":
+		if b.text == "Show intro again":
 			found = true
 	check(found, "replay intro button missing")
 	menu.free()

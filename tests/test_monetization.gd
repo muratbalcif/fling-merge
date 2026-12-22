@@ -102,10 +102,11 @@ func test_powerup_refill_by_ad() -> void:
 	await _settle()
 	gs.powerups["slow"] = 0
 	var pu: PowerUps = main.powerups
+	pu.used = {"slow": PowerUps.DATA.slow.per_game, "bomb": PowerUps.DATA.bomb.per_game}  # free uses spent
 	check(pu.can_watch_for("slow") and not pu.can_use("slow"), "ad refill not offered when out of stock")
 	check(pu.use("slow"), "ad refill did not start")
 	await _settle()
-	check(not tree.paused and pu.used.get("slow", 0) == 1 and gs.powerups["slow"] == 0, "refilled power-up not used once")
+	check(not tree.paused and pu.used.get("slow", 0) == PowerUps.DATA.slow.per_game + 1 and gs.powerups["slow"] == 0, "refilled power-up not used once")
 	_ads().complete = false
 	gs.powerups["bomb"] = 0
 	pu.use("bomb")

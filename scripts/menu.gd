@@ -10,6 +10,10 @@ var _difficulty := GameState.difficulty
 var _safe := MarginContainer.new()
 var _scroll := ScrollContainer.new()
 var _page := VBoxContainer.new()
+var _nav := PanelContainer.new()  # bottom navigation, outside the scroll so it stays put
+## Bottom nav entries: [icon, caption, page]. Shown on home and on these pages.
+const NAV := [["mission", "Missions", "missions"], ["trophy", "Awards", "achievements"],
+		["gift", "Collection", "collection"], ["palette", "Style", "cosmetics"], ["settings", "Settings", "settings"]]
 var _popup: Control
 var current_page := ""
 # Touch drag-to-scroll: cards and buttons swallow drags, so the menu scrolls itself.
@@ -30,13 +34,23 @@ func _ready() -> void:
 	_safe.add_theme_constant_override("margin_top", int(Design.S_M + insets.x))
 	_safe.add_theme_constant_override("margin_bottom", int(Design.S_M + insets.y))
 	add_child(_safe)
+	var frame := VBoxContainer.new()
+	frame.add_theme_constant_override("separation", Design.S_S)
+	_safe.add_child(frame)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_safe.add_child(_scroll)
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.add_child(_scroll)
+	var nav_sb := Design.flat(Color(Design.OUTLINE, 0.85), Design.R_LG, Design.SHADOW_2)
+	nav_sb.set_content_margin_all(Design.S_XS)
+	_nav.add_theme_stylebox_override("panel", nav_sb)
+	frame.add_child(_nav)
 	Monetization.store.purchase_result.connect(_on_purchase_result)
 	Monetization.store.restore_result.connect(_on_restore_result)
 	Monetization.store.products_updated.connect(_refresh_store_pages)
 	Monetization.entitlements_changed.connect(_refresh_store_pages)
 	Monetization.ads.availability_changed.connect(_refresh_store_pages)
+	Progress.level_up.connect(_celebrate_level_up)
+	_celebrate_level_up.call_deferred()  # level-ups earned during the last game
 	var start: String = GameState.return_page if GameState.return_page in PAGES else "home"
 	GameState.return_page = ""
 	show_page(start)
@@ -92,6 +106,7 @@ func show_page(page: String, animate := true) -> void:
 	_scroll.scroll_vertical = 0
 	_velocity = 0.0
 	call("_build_" + page)
+	_build_nav()
 	if animate:
 		UX.page_in(_page)
 
@@ -109,56 +124,63 @@ func _home() -> void:
 
 func _build_home() -> void:
 	var top := HBoxContainer.new()
-	var prof := DrawButton.icon("profile", Vector2(52, 52), "", "Profile")
-	prof.pressed.connect(show_page.bind("profile"))
-	top.add_child(prof)
+	top.add_theme_constant_override("separation", Design.S_S)
+	top.add_child(HomeWidgets.avatar(show_page.bind("profile")))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	var shop := DrawButton.icon("gift", Vector2(52, 52), "", "Shop")
-	shop.pressed.connect(show_page.bind("shop"))
-	top.add_child(shop)
-	top.add_child(UIKit.coin_pill(show_page.bind("rewards")))
+	top.add_child(HomeWidgets.round_icon("gift", "Shop", show_page.bind("shop"), Design.SECONDARY))
+	top.add_child(UIKit.coin_pill(show_page.bind("shop")))
 	_page.add_child(top)
+	_page.add_child(_flex(1.0))
 	_page.add_child(Logo.new())
+	_page.add_child(_flex(0.6))
 
-	var next := _next_level_index()
-	var play := UIKit.button("PLAY", _start_level.bind(Levels.id_for(next)), 78, "PrimaryButton")
-	play.add_theme_font_size_override("font_size", 34)
+	# PLAY is the free Classic game (no finish target); stars live in Adventure.
+	var play := HomeWidgets.play_button(_start.bind("classic", ""))
 	_page.add_child(play)
-	_page.add_child(UIKit.label("Level %d · %s" % [next, Levels.WORLDS[(next - 1) / Levels.PER_WORLD].name],
-			UIKit.SIZE_SMALL, UIKit.DIM))
-	play.ready.connect(func(): UX.pulse(play, 0.03, 1.6))
+	var best: int = GameState.bests.classic
+	_page.add_child(UIKit.label(L.t("Classic · Best %d") % best if best > 0 else "Classic · No goal, just merge!",
+			UIKit.SIZE_BODY, Design.TEXT_DIM))
+	play.ready.connect(func(): UX.pulse(play, 0.025, 1.8))
 
+	var open_modes := GameModeRegistry.MODES.filter(func(m): return GameModeRegistry.is_unlocked(m.id)).size()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", Design.S_M)
-	for it in [["map", "Campaign", "campaign"], ["modes", "Game Modes", "modes"], ["palette", "Themes", "themes"]]:
-		var b := DrawButton.icon(it[0], Vector2(0, 96), "", it[1])
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(show_page.bind(it[2]))
-		row.add_child(b)
+	var cards := [
+		HomeWidgets.category_card("campaign", "Adventure", "%d / %d" % [Progress.levels_completed(), Levels.COUNT], show_page.bind("campaign")),
+		HomeWidgets.category_card("modes", "Game Modes", L.t("%d open") % open_modes, show_page.bind("modes")),
+		HomeWidgets.category_card("themes", "Themes", Themes.info(GameState.theme_id).name, show_page.bind("themes")),
+	]
+	for i in cards.size():
+		row.add_child(cards[i])
+		UX.pop_in(cards[i], 0.08 + i * 0.07, 0.85)
 	_page.add_child(row)
+	_page.add_child(_flex(1.2))
 
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_page.add_child(spacer)
-	var nav := HBoxContainer.new()
-	nav.add_theme_constant_override("separation", Design.S_S)
-	for it in [["mission", "Missions", "missions"], ["trophy", "Awards", "achievements"],
-			["gift", "Collection", "collection"], ["profile", "Style", "cosmetics"], ["settings", "Settings", "settings"]]:
-		var b := DrawButton.icon(it[0], Vector2(0, 76), "", it[1])
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(show_page.bind(it[2]))
-		if it[2] == "missions":
-			b.set_badge(Progress.claimable_missions())
-		nav.add_child(b)
-	_page.add_child(nav)
+## Spacer that shares the leftover height on tall screens (no dead band above the nav).
+func _flex(ratio: float) -> Control:
+	var c := Control.new()
+	c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	c.size_flags_stretch_ratio = ratio
+	return c
 
-func _next_level_index() -> int:
-	for n in range(1, Levels.COUNT + 1):
-		if Progress.is_unlocked(n) and Progress.level_stars(Levels.id_for(n)) == 0:
-			return n
-	return mini(Progress.unlocked, Levels.COUNT)
+## Bottom nav bar: rebuilt per page so the active item and badges are current.
+func _build_nav() -> void:
+	for c in _nav.get_children():
+		c.queue_free()
+	_nav.visible = current_page == "home" or NAV.any(func(it): return it[2] == current_page)
+	if not _nav.visible:
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", Design.S_XS)
+	for it in NAV:
+		var badge := Progress.open_missions() if it[2] == "missions" else 0
+		var dot: bool = it[2] == "collection" and Progress.new_discoveries() > 0
+		var page: String = it[2]
+		row.add_child(HomeWidgets.nav_item(it[0], it[1], current_page == page, badge, dot,
+				func(): show_page("home" if current_page == page else page)))
+	_nav.add_child(row)
 
 # --- Game modes ---------------------------------------------------------------------
 
@@ -166,9 +188,9 @@ func _build_modes() -> void:
 	UIKit.header(_page, "Game Modes", _home)
 	for m in GameModeRegistry.MODES:
 		_mode_card(m)
-	_page.add_child(UIKit.button("Theme: %s  ›" % Themes.info(GameState.theme_id).name,
+	_page.add_child(UIKit.button(L.t("Theme: %s  ›") % L.t(Themes.info(GameState.theme_id).name),
 			show_page.bind("themes"), 56))
-	_page.add_child(UIKit.button("Challenges   %d/%d ✓" % [GameState.challenges_completed.size(),
+	_page.add_child(UIKit.button(L.t("Challenges   %d/%d ✓") % [GameState.challenges_completed.size(),
 			Challenges.LIST.size()], show_page.bind("challenges"), 60, "GoldButton"))
 	_page.add_child(UIKit.label("Difficulty", UIKit.SIZE_SMALL, UIKit.DIM))
 	var drow := HBoxContainer.new()
@@ -203,15 +225,15 @@ func _mode_card(m: Dictionary) -> void:
 	col.add_child(UIKit.label(m.desc, UIKit.SIZE_SMALL, UIKit.DIM, false))
 	var st := GameState.mode_stat(m.id)
 	var levels := GameModeRegistry.level_count(m.id)
-	var prog := "Best %d" % GameState.bests.get(m.id, st.best)
+	var prog := L.t("Best %d") % GameState.bests.get(m.id, st.best)
 	if levels > 0:
-		prog += "  ·  Level %d/%d" % [mini(st.level, levels), levels]
+		prog += L.t("  ·  Level %d/%d") % [mini(st.level, levels), levels]
 	col.add_child(UIKit.label(prog, UIKit.SIZE_SMALL, Design.GOLD, false))
 	row.add_child(col)
 	card.add_child(row)
 	if not GameModeRegistry.is_unlocked(m.id):
 		var need := int(m.unlock_games) - GameState.games_played
-		var lock := UIKit.button("Locked · play %d more game%s" % [need, "" if need == 1 else "s"], func(): pass, 52)
+		var lock := UIKit.button(L.t("Locked · play 1 more game") if need == 1 else L.t("Locked · play %d more games") % need, func(): pass, 52)
 		lock.disabled = true
 		card.add_child(lock)
 		return
@@ -222,7 +244,7 @@ func _mode_card(m: Dictionary) -> void:
 				"PrimaryButton" if levels == 0 else ""))
 	if levels > 0:
 		var n := mini(st.level, levels)
-		btns.add_child(UIKit.button("Level %d ▶" % n, _start_mode.bind(m.id, n), 56, "PrimaryButton"))
+		btns.add_child(UIKit.button(L.t("Level %d ▶") % n, _start_mode.bind(m.id, n), 56, "PrimaryButton"))
 	card.add_child(btns)
 
 func _start_mode(id: String, level: int) -> void:
@@ -231,7 +253,7 @@ func _start_mode(id: String, level: int) -> void:
 # --- Campaign map -----------------------------------------------------------------
 
 func _build_campaign() -> void:
-	UIKit.header(_page, "Campaign", _home)
+	UIKit.header(_page, "Adventure", _home)
 	_page.add_child(UIKit.label("★ %d / %d" % [Progress.total_stars(), Levels.COUNT * 3], UIKit.SIZE_BODY, UIKit.GOLD))
 	var current: Control
 	for w in Levels.WORLDS.size():
@@ -249,24 +271,10 @@ func _build_campaign() -> void:
 
 func _show_level_popup(n: int) -> void:
 	var cfg := Levels.get_by_index(n)
-	_close_popup()
-	_popup = ColorRect.new()
-	(_popup as ColorRect).color = Design.SCRIM
-	_popup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_popup)
-	UX.fade_in(_popup, 0.15)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_popup.add_child(center)
-	var panel := PanelContainer.new()
-	panel.theme_type_variation = "ModalPanel"
-	panel.custom_minimum_size = Vector2(310, 0)
-	center.add_child(panel)
-	var box := VBoxContainer.new()
+	var box := _open_modal()
 	box.add_theme_constant_override("separation", Design.S_S)
-	panel.add_child(box)
 	var head := HBoxContainer.new()
-	var world_l := UIKit.label("%s · Level %d" % [Levels.WORLDS[cfg.world].name, n], UIKit.SIZE_SMALL,
+	var world_l := UIKit.label(L.t("%s · Level %d") % [L.t(Levels.WORLDS[cfg.world].name), n], UIKit.SIZE_SMALL,
 			Levels.WORLDS[cfg.world].color.lightened(0.3), false)
 	world_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(world_l)
@@ -285,15 +293,14 @@ func _show_level_popup(n: int) -> void:
 	goal.add_child(UIKit.label("GOAL", UIKit.SIZE_SMALL, UIKit.DIM))
 	goal.add_child(UIKit.label(cfg.description, 20))
 	var t: Dictionary = cfg.stars
-	goal.add_child(UIKit.label("★★ ≤%d launches   ★★★ ≤%d" % [t.two.max_launches, t.three.max_launches], UIKit.SIZE_SMALL, UIKit.DIM))
+	goal.add_child(UIKit.label(L.t("★★ ≤%d launches   ★★★ ≤%d") % [t.two.max_launches, t.three.max_launches], UIKit.SIZE_SMALL, UIKit.DIM))
 	if not cfg.obstacles.is_empty() or not cfg.specials.is_empty():
 		var extras: Array = cfg.obstacles.map(func(o): return o.type) + cfg.specials
-		goal.add_child(UIKit.label("New: " + ", ".join(extras), UIKit.SIZE_SMALL, UIKit.DIM))
+		goal.add_child(UIKit.label(L.t("New: %s") % ", ".join(extras), UIKit.SIZE_SMALL, UIKit.DIM))
 	var best: int = Progress.levels.get(cfg.id, {}).get("score", 0)
 	if best > 0:
-		box.add_child(UIKit.label("Best score %d" % best, UIKit.SIZE_SMALL, UIKit.GOLD))
+		box.add_child(UIKit.label(L.t("Best score %d") % best, UIKit.SIZE_SMALL, UIKit.GOLD))
 	box.add_child(UIKit.button("PLAY", _start_level.bind(cfg.id), 64, "PrimaryButton"))
-	UX.pop_in(panel, 0.0, 0.8)
 
 func _close_popup() -> void:
 	if is_instance_valid(_popup):
@@ -315,15 +322,15 @@ func _build_challenges() -> void:
 		row.add_theme_constant_override("separation", Design.S_M)
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(UIKit.label(("✓ " if done else "") + c.name, 20, Design.TEXT, false))
+		col.add_child(UIKit.label(("✓ " if done else "") + L.t(c.name), 20, Design.TEXT, false))
 		var d := UIKit.label(c.description, UIKit.SIZE_SMALL, UIKit.DIM)
 		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		col.add_child(d)
-		var reward := ", ".join(c.reward.keys().map(func(k): return "%s x%d" % [PowerUps.DATA[k].name, c.reward[k]]))
-		col.add_child(UIKit.label("%s + %d coins" % [reward, Progress.CHALLENGE_COINS], UIKit.SIZE_SMALL, UIKit.GOLD, false))
+		var reward := ", ".join(c.reward.keys().map(func(k): return "%s x%d" % [L.t(PowerUps.DATA[k].name), c.reward[k]]))
+		col.add_child(UIKit.label(L.t("%s + %d coins") % [reward, Progress.CHALLENGE_COINS], UIKit.SIZE_SMALL, UIKit.GOLD, false))
 		row.add_child(col)
 		var play := DrawButton.icon("play", Vector2(60, 60), "PrimaryButton", "")
-		play.tooltip_text = "Play " + c.name
+		play.tooltip_text = L.t("Play %s") % L.t(c.name)
 		play.pressed.connect(_start.bind("challenge", c.id))
 		row.add_child(play)
 		card.add_child(row)
@@ -352,11 +359,11 @@ func _build_missions() -> void:
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(0, 10)
 		box.add_child(bar)
-		var reward := "%d coins" % def.reward.coins
+		var reward := L.t("%d coins") % def.reward.coins
 		for k in def.reward:
 			if k != "coins":
-				reward += " + %s" % PowerUps.DATA[k].name
-		var text := "Claimed ✓" if m.claimed else ("Claim  " + reward if done else reward)
+				reward += " + %s" % L.t(PowerUps.DATA[k].name)
+		var text := "Claimed ✓" if m.claimed else (L.t("Claim  %s") % reward if done else reward)
 		var b := UIKit.button(text, _claim.bind(m.id), 52, "GoldButton" if done and not m.claimed else "")
 		b.disabled = m.claimed or not done
 		box.add_child(b)
@@ -370,7 +377,7 @@ func _claim(id: String) -> void:
 
 func _build_achievements() -> void:
 	UIKit.header(_page, "Achievements", _home)
-	_page.add_child(UIKit.label("%d / %d unlocked" % [Progress.achievements.size(), ProgressData.ACHIEVEMENTS.size()], UIKit.SIZE_SMALL, UIKit.DIM))
+	_page.add_child(UIKit.label(L.t("%d / %d unlocked") % [Progress.achievements.size(), ProgressData.ACHIEVEMENTS.size()], UIKit.SIZE_SMALL, UIKit.DIM))
 	for def in ProgressData.ACHIEVEMENTS:
 		var got: bool = Progress.achievements.has(def.id)
 		var box := UIKit.card(_page, Color(Design.GOLD, 0.16) if got else Color(0, 0, 0, 0))
@@ -381,7 +388,7 @@ func _build_achievements() -> void:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_child(UIKit.label(def.name, UIKit.SIZE_BODY, Design.GOLD if got else Design.TEXT, false))
 		var v := mini(Progress.stat_value(def.stat), def.target)
-		col.add_child(UIKit.label("%s · %d/%d" % [def.text, v, def.target], UIKit.SIZE_SMALL, UIKit.DIM, false))
+		col.add_child(UIKit.label("%s · %d/%d" % [L.t(def.text), v, def.target], UIKit.SIZE_SMALL, UIKit.DIM, false))
 		row.add_child(col)
 		row.add_child(UIKit.label("+%d" % def.coins, UIKit.SIZE_SMALL, UIKit.GOLD, false))
 		box.add_child(row)
@@ -408,13 +415,13 @@ func _build_rewards() -> void:
 func _event_name(e: String) -> String:
 	var parts := e.split(":")
 	match parts[0]:
-		"level": return "Cleared level %d" % parts[1].trim_prefix("L").to_int()
-		"star": return "Star %s on level %d" % [parts[2], parts[1].trim_prefix("L").to_int()]
-		"stars_milestone": return "%s stars milestone" % parts[1]
-		"mission": return "Mission: " + Progress.mission_def(parts[2]).get("text", parts[2])
+		"level": return L.t("Cleared level %d") % parts[1].trim_prefix("L").to_int()
+		"star": return L.t("Star %s on level %d") % [parts[2], parts[1].trim_prefix("L").to_int()]
+		"stars_milestone": return L.t("%s stars milestone") % parts[1]
+		"mission": return L.t("Mission: %s") % L.t(Progress.mission_def(parts[2]).get("text", parts[2]))
 		"ach": return "Achievement"
-		"challenge": return "Challenge: " + Challenges.get_by_id(parts[1]).get("name", parts[1])
-		"cosmetic": return "Bought " + Cosmetics.get_item(parts[1]).get("name", parts[1])
+		"challenge": return L.t("Challenge: %s") % L.t(Challenges.get_by_id(parts[1]).get("name", parts[1]))
+		"cosmetic": return L.t("Bought %s") % L.t(Cosmetics.get_item(parts[1]).get("name", parts[1]))
 	return e
 
 # --- Cosmetics ----------------------------------------------------------------------
@@ -497,22 +504,83 @@ func _draw_cosmetic(ci: Control, it: Dictionary) -> void:
 # --- Profile -----------------------------------------------------------------------
 
 func _build_profile() -> void:
-	UIKit.header(_page, "Profile", _home)
-	var box := UIKit.card(_page)
-	UIKit.stat_row(box, "Games played", str(GameState.games_played))
-	UIKit.stat_row(box, "Total merges", str(GameState.total_merges))
-	UIKit.stat_row(box, "Total score", str(GameState.total_score))
-	UIKit.stat_row(box, "Levels completed", "%d/%d" % [Progress.levels_completed(), Levels.COUNT])
-	UIKit.stat_row(box, "Total stars", "%d/%d" % [Progress.total_stars(), Levels.COUNT * 3])
-	UIKit.stat_row(box, "Achievements", "%d/%d" % [Progress.achievements.size(), ProgressData.ACHIEVEMENTS.size()])
-	UIKit.stat_row(box, "Merge Coins", str(Progress.coins))
-	UIKit.stat_row(box, "Best Classic", str(GameState.bests.classic))
-	UIKit.stat_row(box, "Best Time Attack", str(GameState.bests.time_attack))
-	var cos := UIKit.card(_page)
-	cos.add_child(UIKit.label("Unlocked styles", 20, Design.TEXT, false))
-	for id in Progress.owned:
-		var it := Cosmetics.get_item(id)
-		cos.add_child(UIKit.label("%s — %s" % [Cosmetics.TYPES[it.type], it.name], UIKit.SIZE_SMALL, UIKit.DIM, false))
+	Progress.check_achievements()  # awards whose goal was met outside a game event
+	UIKit.header(_page, "PROFILE", _home)
+	ProfilePage.build(_page, show_page, _edit_name, _rebuild_page)
+
+## Modal shell (scrim + centered panel); returns the panel's content stack.
+func _open_modal(width := 310) -> VBoxContainer:
+	_close_popup()
+	_popup = ColorRect.new()
+	(_popup as ColorRect).color = Design.SCRIM
+	_popup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_popup)
+	UX.fade_in(_popup, 0.15)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_popup.add_child(center)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "ModalPanel"
+	panel.custom_minimum_size = Vector2(width, 0)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", Design.S_M)
+	panel.add_child(box)
+	UX.pop_in(panel, 0.0, 0.8)
+	return box
+
+func _edit_name() -> void:
+	var box := _open_modal()
+	box.add_child(UIKit.title("Your Name"))
+	var input := LineEdit.new()
+	input.text = Progress.player_name
+	input.max_length = 16
+	input.custom_minimum_size = Vector2(0, 52)
+	input.select_all_on_focus = true
+	box.add_child(input)
+	box.add_child(UIKit.label("Only shown on this device.", UIKit.SIZE_SMALL, Design.TEXT_DIM))
+	var save := func():
+		if Progress.set_player_name(input.text):
+			_close_popup()
+			_rebuild_page()
+	input.text_submitted.connect(func(_t): save.call())
+	box.add_child(UIKit.button("Save", save, 56, "PrimaryButton"))
+	box.add_child(UIKit.button("Cancel", _close_popup, 48, "FlatButton"))
+	input.grab_focus.call_deferred()
+
+## Celebrates queued player level-ups (earned in a game or right here), one modal for all.
+func _celebrate_level_up(_level := 0, _reward := {}) -> void:
+	if Progress.pending_level_ups.is_empty() or is_instance_valid(_popup):
+		return
+	var lvl: int = Progress.pending_level_ups.max()
+	var coins := 0
+	for l in Progress.pending_level_ups:
+		coins += int(Progress.level_reward(l).get("coins", 0))
+	Progress.pending_level_ups.clear()
+	var box := _open_modal()
+	var burst := Control.new()
+	burst.custom_minimum_size = Vector2(0, 130)
+	var t := [0.0]
+	burst.draw.connect(func():
+		var c := burst.size / 2
+		for i in 12:  # rays
+			var ang: float = TAU * i / 12.0 + t[0]
+			burst.draw_line(c, c + Vector2(cos(ang), sin(ang)) * 64, Color(Design.GOLD, 0.35), 6)
+		burst.draw_circle(c, 46, Design.PRIMARY)
+		burst.draw_circle(c - Vector2(0, 3), 40, Design.PRIMARY.lightened(0.2))
+		burst.draw_string(Design.bold_font(), c + Vector2(-46, 14), str(lvl), HORIZONTAL_ALIGNMENT_CENTER, 92, 40, Design.TEXT))
+	if not UX.reduced_motion():
+		burst.create_tween().set_loops().tween_method(func(v): t[0] = v; burst.queue_redraw(), 0.0, TAU / 12.0, 1.0)
+	box.add_child(burst)
+	box.add_child(UIKit.title("LEVEL UP!"))
+	box.add_child(UIKit.label(L.t("You reached Level %d") % lvl, UIKit.SIZE_BODY, Design.TEXT_DIM))
+	if coins > 0:
+		box.add_child(UIKit.label(L.t("+%d coins") % coins, 22, Design.GOLD))
+	Audio.play("challenge_complete")
+	box.add_child(UIKit.button("Great!", func():
+		_close_popup()
+		if current_page in ["home", "profile"]:
+			_rebuild_page(), 56, "PrimaryButton"))
 
 # --- Settings ------------------------------------------------------------------------
 
@@ -535,8 +603,9 @@ func _build_settings() -> void:
 	_toggle(box, "Reduced motion", GameState.reduced_motion, func(v):
 		GameState.reduced_motion = v
 		GameState.save_stats())
+	_language_row(box)
 	_privacy_card()
-	_page.add_child(UIKit.button("Tanıtımı Yeniden Göster", func():
+	_page.add_child(UIKit.button("Show intro again", func():
 		GameState.intro_done = false
 		GameState.save_stats()
 		get_tree().change_scene_to_file("res://scenes/Intro.tscn"), 56))
@@ -544,6 +613,22 @@ func _build_settings() -> void:
 		GameState.onboarding_done = false
 		GameState.save_stats()
 		_start_level(Levels.id_for(1)), 56))
+
+func _language_row(parent: Control) -> void:
+	parent.add_child(UIKit.label("Language", UIKit.SIZE_SMALL, UIKit.DIM, false))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for code in L.LANGS:
+		var b := UIKit.button(L.LANG_NAMES[code], func():
+			GameState.language = code
+			GameState.save_stats()
+			L.apply(code)
+			_rebuild_page(), 44)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 17)
+		b.disabled = GameState.language == code
+		row.add_child(b)
+	parent.add_child(row)
 
 func _toggle(parent: Control, text: String, on: bool, cb: Callable) -> void:
 	var t := CheckButton.new()
@@ -600,12 +685,13 @@ static func theme_preview(id: String) -> Control:
 # --- Collection book ------------------------------------------------------------------------
 
 func _build_collection() -> void:
+	Progress.mark_collection_seen()
 	UIKit.header(_page, "Collection", _home)
 	var total := 0
 	for id in Themes.ORDER:
 		total += Progress.theme_progress(id).found
 	var all := Themes.ORDER.size() * OrbData.MAX_LEVEL
-	_page.add_child(UIKit.label("%d / %d discovered" % [total, all], UIKit.SIZE_BODY, UIKit.GOLD))
+	_page.add_child(UIKit.label(L.t("%d / %d discovered") % [total, all], UIKit.SIZE_BODY, UIKit.GOLD))
 	var bar := ProgressBar.new()
 	bar.max_value = all
 	bar.value = total
@@ -657,7 +743,7 @@ func _collection_cell(id: String, l: int) -> Control:
 	n.autowrap_mode = TextServer.AUTOWRAP_OFF
 	n.clip_text = true
 	cell.add_child(n)
-	cell.add_child(UIKit.label("Lv %d" % l, 11, UIKit.DIM))
+	cell.add_child(UIKit.label(L.t("Lv %d") % l, 11, UIKit.DIM))
 	return cell
 
 # --- Shop ------------------------------------------------------------------------------------
@@ -767,7 +853,7 @@ func _on_restore_result(ok: bool, count: int) -> void:
 		_refresh_store_pages()
 		return
 	_restore_requested = false
-	_store_msg = ("Restored %d purchase(s)." % count if count > 0 else "Nothing to restore.") if ok \
+	_store_msg = (L.t("Restored %d purchase(s).") % count if count > 0 else "Nothing to restore.") if ok \
 			else "Restore failed. Check your connection and try again."
 	_refresh_store_pages()
 
@@ -806,18 +892,18 @@ func _free_rewards_card() -> void:
 	else:
 		var row := VBoxContainer.new()
 		row.add_theme_constant_override("separation", Design.S_S)
-		row.add_child(UIKit.button("Claim %d coins" % base, func():
+		row.add_child(UIKit.button(L.t("Claim %d coins") % base, func():
 			Monetization.claim_daily_bonus(false)
 			Audio.play("coin")
 			show_page(current_page), 52, "GoldButton"))
 		if Monetization.ads.rewarded_available():
 			var mult := int(MonetizationConfig.get_value("daily_bonus_ad_multiplier"))
-			row.add_child(UIKit.button("AD ▶ Watch to claim %d" % (base * mult), func():
+			row.add_child(UIKit.button(L.t("AD ▶ Watch to claim %d") % (base * mult), func():
 				Monetization.claim_daily_bonus(true, func(_e): _refresh_store_pages()), 52))
 		box.add_child(row)
 	var left := Monetization.powerup_ads_left()
 	if left > 0 and Monetization.ads.rewarded_available():
-		box.add_child(UIKit.button("AD ▶ +1 power-up (%d left today)" % left, func():
+		box.add_child(UIKit.button(L.t("AD ▶ +1 power-up (%d left today)") % left, func():
 			Monetization.watch_for_powerup(func(_e): _refresh_store_pages()), 50))
 	elif left > 0:
 		box.add_child(UIKit.label("Reward ads aren't available right now.", UIKit.SIZE_SMALL, UIKit.DIM, false))
@@ -829,7 +915,7 @@ func _theme_unlock_row(box: Control, id: String) -> void:
 	row.add_theme_constant_override("separation", Design.S_S)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var price := MonetizationConfig.THEME_COIN_PRICE
-	var coin_b := UIKit.button("Unlock ● %d" % price, func():
+	var coin_b := UIKit.button(L.t("Unlock ● %d") % price, func():
 		if Monetization.unlock_theme_with_coins(id):
 			Audio.play("reward")
 		_rebuild_page(), 52, "GoldButton")

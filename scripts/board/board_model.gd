@@ -21,6 +21,7 @@ var merges := 0
 var max_chain := 0
 var made := {}                  # level -> fruit created by merging
 var undos_left := UNDO_LIMIT
+var calm_moves := 0            # Slow-Mo power-up: moves left with no new fruit
 var rng := RandomNumberGenerator.new()
 var _history: Array = []
 
@@ -67,7 +68,11 @@ func move(from: int, to: int) -> bool:
 	cells[from] = 0
 	moves_used += 1
 	var chain := resolve(to)
-	for c in _spawn(spawn_count, true):  # new fruit next to its twin merges right away, combo continues
+	var count := spawn_count
+	if calm_moves > 0:
+		calm_moves -= 1
+		count = 0
+	for c in _spawn(count, true):  # new fruit next to its twin merges right away, combo continues
 		chain = resolve(c, chain)
 	return true
 
@@ -145,10 +150,45 @@ func undo() -> bool:
 	merges = s.merges
 	max_chain = s.max_chain
 	made = s.made
+	calm_moves = s.calm
 	rng.state = s.rng
 	undos_left -= 1
 	return true
 
 func _snapshot() -> Dictionary:
 	return {"cells": cells.duplicate(), "score": score, "moves_used": moves_used, "merges": merges,
-			"max_chain": max_chain, "made": made.duplicate(), "rng": rng.state}
+			"max_chain": max_chain, "made": made.duplicate(), "calm": calm_moves, "rng": rng.state}
+
+# --- Power-ups (no undo across them: a used power-up is never handed back) ---------------
+
+func fruit_cells() -> Array:
+	return range(cells.size()).filter(func(i): return cells[i] > 0)
+
+## Bomb: clears the 3x3 block around cell c (rocks stay). Returns how many fruit were removed.
+func bomb(c: int) -> int:
+	var removed := 0
+	var cx := c % n
+	var cy := c / n
+	for y in range(maxi(0, cy - 1), mini(n, cy + 2)):
+		for x in range(maxi(0, cx - 1), mini(n, cx + 2)):
+			if cells[idx(x, y)] > 0:
+				cells[idx(x, y)] = 0
+				removed += 1
+	if removed > 0:
+		_history.clear()
+	return removed
+
+## Shuffle: the same fruit, dealt randomly over the non-rock cells.
+func shuffle() -> void:
+	var levels: Array = fruit_cells().map(func(i): return cells[i])
+	var slots := range(cells.size()).filter(func(i): return specials.get(i, "") != "rock")
+	for i in slots:
+		cells[i] = 0
+	for k in range(slots.size() - 1, 0, -1):
+		var j := rng.randi_range(0, k)
+		var t = slots[k]
+		slots[k] = slots[j]
+		slots[j] = t
+	for k in levels.size():
+		cells[slots[k]] = levels[k]
+	_history.clear()

@@ -177,11 +177,14 @@ func test_powerup_usage_limits() -> void:
 	pm._process(5.0 * Engine.time_scale + 0.01)
 	check(pm.use("slow"), "second slow-mo refused")
 	pm._process(5.0 * Engine.time_scale + 0.01)
-	check(not pm.use("slow"), "per-game limit (2) ignored")
-	check(gs.powerups.slow == 3, "stock %d" % gs.powerups.slow)
+	check(gs.powerups.slow == 5, "free uses took stock: %d" % gs.powerups.slow)
+	check(pm.use("slow"), "stock not used after the free uses")
+	check(gs.powerups.slow == 4, "stock %d" % gs.powerups.slow)
 	gs.powerups.shuffle = 0
 	main._spawn(1, Vector2(JAR_X, 700)).landed = true
-	check(not pm.can_use("shuffle"), "used with empty stock")
+	check(pm.can_use("shuffle"), "free shuffle missing with empty stock")
+	pm.used["shuffle"] = 1
+	check(not pm.can_use("shuffle"), "used with no free use and empty stock")
 
 func test_slow_motion_restores() -> void:
 	var pm = main.powerups
@@ -246,7 +249,7 @@ func test_bomb_powerup() -> void:
 	pm._unhandled_input(up)
 	await tree.process_frame
 	check(not is_instance_valid(o), "bomb power-up missed")
-	check(gs.powerups.bomb == stock - 1 and main.slingshot.input_enabled, "bomb not consumed / input locked")
+	check(gs.powerups.bomb == stock and pm.used.get("bomb", 0) == 1 and main.slingshot.input_enabled, "free bomb not counted / input locked")
 
 func test_spawn_seed_and_special_gap() -> void:
 	var p := Difficulty.get_profile("easy")

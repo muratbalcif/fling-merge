@@ -96,4 +96,5 @@ static func coin_pill(cb: Callable) -> Button:
 		Icons.draw(ci, "coin", Vector2(22, sz.y / 2), 30, Design.GOLD)
 		ci.draw_string(Design.bold_font(), Vector2(40, sz.y / 2 + 7), str(Progress.coins), HORIZONTAL_ALIGNMENT_LEFT, sz.x - 46, 20, Design.TEXT)
 	b.pressed.connect(cb)
+	Progress.coins_changed.connect(b.bump)  # bound to b: disconnects when the pill is freed
 	return b
