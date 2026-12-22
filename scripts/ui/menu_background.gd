@@ -43,6 +43,8 @@ func _scene_id() -> String:
 	return id if SCENES.has(id) else "fruit"
 
 func _draw() -> void:
+	if size.x < 4 or size.y < 4:
+		return  # not laid out yet (degenerate hill polygons)
 	var sc: Array = SCENES[_scene_id()]
 	var w := size.x
 	var h := size.y
@@ -95,7 +97,7 @@ func _hill(base: float, amp: float, freq: float, shift: float, col: Color) -> vo
 	var steps := 24
 	for i in steps + 1:
 		var x := size.x * i / steps
-		pts.append(Vector2(x, base + sin((x + shift) / size.x * TAU * freq) * amp))
+		pts.append(Vector2(x, minf(base + sin((x + shift) / size.x * TAU * freq) * amp, size.y - 1)))  # short banners: stay above the bottom edge
 	pts.append(Vector2(size.x, size.y))
 	pts.append(Vector2(0, size.y))
 	draw_colored_polygon(pts, col)

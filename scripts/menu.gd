@@ -18,6 +18,7 @@ const NAV := [["mission", "Missions", "missions"], ["trophy", "Awards", "achieve
 		["gift", "Collection", "collection"], ["palette", "Style", "cosmetics"], ["settings", "Settings", "settings"]]
 var _popup: Control
 var current_page := ""
+var _campaign_world := -1  # world shown on the campaign page (-1 = the one with the current level)
 # Touch drag-to-scroll: cards and buttons swallow drags, so the menu scrolls itself.
 const DRAG_START := 12.0  # px of movement before a touch becomes a scroll
 var _touch_id := -1
@@ -309,20 +310,61 @@ func _start_mode(id: String, level: int) -> void:
 
 func _build_campaign() -> void:
 	UIKit.header(_page, "Adventure", _home)
-	_page.add_child(UIKit.label("★ %d / %d" % [Progress.total_stars(), Levels.COUNT * 3], UIKit.SIZE_BODY, UIKit.GOLD))
-	var current: Control
+	var cur_world := clampi((Progress.unlocked - 1) / Levels.PER_WORLD, 0, Levels.WORLDS.size() - 1)
+	if _campaign_world < 0:
+		_campaign_world = cur_world
+	# world selector: one small chip per world (art, short name, lock / done badge)
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 6)
 	for w in Levels.WORLDS.size():
-		var mw := MapWorld.new()
-		mw.setup(w)
-		mw.level_pressed.connect(_show_level_popup)
-		_page.add_child(mw)
-		if mw.current_button:
-			current = mw.current_button
+		chips.add_child(_world_chip(w))
+	_page.add_child(chips)
+	_page.add_child(MapWorld.header_card(_campaign_world))
+	var mw := MapWorld.new()
+	mw.setup(_campaign_world)
+	mw.level_pressed.connect(_show_level_popup)
+	_page.add_child(mw)
+	var current := mw.current_button
 	if current:
-		await get_tree().process_frame  # wait for layout, then jump to the current level
+		await get_tree().process_frame  # wait for layout, then center the current level
 		await get_tree().process_frame
-		if is_instance_valid(current):
-			_scroll.ensure_control_visible(current)
+		if is_instance_valid(current) and is_instance_valid(_scroll):
+			var y := current.global_position.y - _page.global_position.y
+			_scroll.scroll_vertical = int(y - _scroll.size.y * 0.45)
+
+func _world_chip(w: int) -> DrawButton:
+	var tex_path := "res://assets/ui/worlds/world_%d.png" % w
+	var tex: Texture2D = load(tex_path) if ResourceLoader.exists(tex_path) else null
+	var col: Color = Levels.WORLDS[w].color
+	var open: bool = Progress.is_unlocked(w * Levels.PER_WORLD + 1)
+	var done: bool = Progress.world_progress(w).done >= Levels.PER_WORLD
+	var sel := w == _campaign_world
+	var b := DrawButton.new()
+	b.theme_type_variation = "FlatButton"
+	b.custom_minimum_size = Vector2(0, 78)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.tooltip_text = L.t(Levels.WORLDS[w].name)
+	b.painter = func(ci: Control, sz: Vector2):
+		var sb := Design.flat(Design.SURFACE.lerp(col, 0.4 if sel else 0.12), Design.R_MD)
+		sb.set_border_width_all(2 if sel else 1)
+		sb.border_color = Design.GOLD if sel else Color(1, 1, 1, 0.08)
+		ci.draw_style_box(sb, Rect2(Vector2.ZERO, sz))
+		if tex:
+			ci.draw_texture_rect(tex, Rect2((sz.x - 44) / 2, 6, 44, 44), false, Color.WHITE if open else Color(1, 1, 1, 0.45))
+		var name := L.t(Levels.WORLDS[w].name).get_slice(" ", 0)
+		var fs := 11
+		while fs > 8 and Design.bold_font().get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > sz.x - 6:
+			fs -= 1  # long names (Gökkuşağı) shrink to fit the chip
+		ci.draw_string(Design.bold_font(), Vector2(0, 68), name, HORIZONTAL_ALIGNMENT_CENTER, sz.x, fs, Design.TEXT if open else Design.TEXT_MUTED)
+		if not open:
+			Icons.draw(ci, "lock", Vector2(sz.x - 11, 12), 12, Color(1, 1, 1, 0.7))
+		elif done:
+			ci.draw_circle(Vector2(sz.x - 11, 12), 8, Color("#4DBB5A"))
+			ci.draw_string(Design.bold_font(), Vector2(sz.x - 19, 16), "✓", HORIZONTAL_ALIGNMENT_CENTER, 16, 11, Color.WHITE)
+	b.pressed.connect(func():
+		_campaign_world = w
+		_rebuild_page())
+	return b
 
 func _show_level_popup(n: int) -> void:
 	var cfg := Levels.get_by_index(n)
@@ -790,11 +832,21 @@ func _build_themes() -> void:
 	_page.add_child(UIKit.label("Pick the objects you merge. Unlock themes with Merge Coins you earn by playing.", UIKit.SIZE_SMALL, UIKit.DIM))
 	for id in Themes.ORDER:
 		var t := Themes.info(id)
-		var box := UIKit.toy_card(_page, theme_color(id))
+		var tc := theme_color(id)
+		var chosen_now: bool = GameState.theme_id == id
+		var box := UIKit.toy_card(_page, tc)
+		# brighter, juicier card than the calm default; the chosen theme glows gold
+		var sb: StyleBoxFlat = Design.card_box(Design.SURFACE.lerp(tc, 0.5), Design.S_M + 2)
+		sb.border_color = Design.GOLD if chosen_now else tc.lightened(0.2)
+		sb.set_border_width_all(3 if chosen_now else 2)
+		sb.shadow_color = Color(Design.GOLD if chosen_now else tc, 0.45)
+		sb.shadow_size = 14 if chosen_now else 8
+		box.get_parent().add_theme_stylebox_override("panel", sb)
+		box.add_child(_theme_scene(id))
 		var head := HBoxContainer.new()
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(UIKit.label(t.name, 24, Design.TEXT, false))
+		col.add_child(UIKit.label(t.name, 26, Color.WHITE, false))
 		col.add_child(UIKit.label(t.tagline, UIKit.SIZE_SMALL, Design.TEXT, false))
 		head.add_child(col)
 		var prog := Progress.theme_progress(id)
@@ -803,6 +855,11 @@ func _build_themes() -> void:
 		pc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		pc.add_child(UIKit.label("%d%%" % prog.percent, UIKit.SIZE_SMALL, Design.GOLD, false))
 		head.add_child(pc)
+		if chosen_now and not GameState.reduced_motion:
+			pc.pivot_offset = Vector2(24, 14)
+			var tw := pc.create_tween().set_loops()
+			tw.tween_property(pc, "scale", Vector2(1.12, 1.12), 0.5).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(pc, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
 		box.add_child(head)
 		box.add_child(CharacterStrip.new(id))
 		var bar := ProgressBar.new()
@@ -822,6 +879,19 @@ func _build_themes() -> void:
 			_rebuild_page(), 52, "LightButton" if chosen else "PrimaryButton")
 		b.disabled = chosen
 		box.add_child(b)
+
+## Live banner on top of a theme card: the theme's own animated scenery (sky, hills,
+## decorations, floating characters) at full brightness.
+func _theme_scene(id: String) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, 120)
+	c.clip_contents = true
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := MenuBackground.new()
+	bg.theme_id = id
+	bg.dim = 0.0
+	c.add_child(bg)
+	return c
 
 ## Bright card color per theme (the scenery's sky, "classic" gets the brand violet).
 static func theme_color(id: String) -> Color:
@@ -861,7 +931,17 @@ func _build_collection() -> void:
 	for id in Themes.ORDER:
 		var t := Themes.info(id)
 		var prog := Progress.theme_progress(id)
-		var box := UIKit.toy_card(_page, theme_color(id))
+		var tc := theme_color(id)
+		var chosen_now: bool = GameState.theme_id == id
+		var box := UIKit.toy_card(_page, tc)
+		# brighter, juicier card than the calm default; the chosen theme glows gold
+		var sb: StyleBoxFlat = Design.card_box(Design.SURFACE.lerp(tc, 0.5), Design.S_M + 2)
+		sb.border_color = Design.GOLD if chosen_now else tc.lightened(0.2)
+		sb.set_border_width_all(3 if chosen_now else 2)
+		sb.shadow_color = Color(Design.GOLD if chosen_now else tc, 0.45)
+		sb.shadow_size = 14 if chosen_now else 8
+		box.get_parent().add_theme_stylebox_override("panel", sb)
+		box.add_child(_theme_scene(id))
 		var head := HBoxContainer.new()
 		var name_l := UIKit.label(t.name, 20, Color(t.accent), false)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL

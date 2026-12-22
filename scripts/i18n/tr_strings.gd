@@ -128,7 +128,7 @@ const TR := {
 	"Candy Valley": "Şeker Vadisi", "Crystal Forest": "Kristal Orman", "Lava Kingdom": "Lav Krallığı",
 	"Frozen Galaxy": "Donmuş Galaksi", "Rainbow Universe": "Gökkuşağı Evreni",
 	"First Fling": "İlk Atış", "Double Up": "İkiye Katla", "Grow Big": "Büyü", "Points!": "Puanlar!",
-	"Careful Aim": "Dikkatli Nişan", "Level %d": "Bölüm %d", "%d/%d   ★ %d/%d": "%d/%d   ★ %d/%d",
+	"Careful Aim": "Dikkatli Nişan", "Level %d": "Bölüm %d", "%d / %d levels   ★ %d / %d": "%d / %d bölüm   ★ %d / %d", "%d/%d   ★ %d/%d": "%d/%d   ★ %d/%d",
 	# --- modes
 	"Classic": "Klasik", "Classic Slingshot": "Klasik Sapan", "Fruit Rain": "Meyve Yağmuru",
 	"Merge Board": "Birleştirme Tahtası", "Target Hunt": "Hedef Avı", "Conveyor Merge": "Bant Birleştirme",
