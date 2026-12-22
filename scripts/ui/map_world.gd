@@ -83,11 +83,10 @@ func _draw() -> void:
 	var prog := Progress.world_progress(world)
 	if _art:
 		draw_texture_rect(_art, Rect2((size.x - ART) / 2, 10, ART, ART), false)
-	draw_string_outline(f, Vector2(0, 40 + 158), L.t(Levels.WORLDS[world].name), HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, 8, Design.OUTLINE)
+	draw_string_outline(f, Vector2(0, 40 + 158), L.t(Levels.WORLDS[world].name), HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, 0, Design.OUTLINE)
 	draw_string(f, Vector2(0, 40 + 158), L.t(Levels.WORLDS[world].name), HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, col.lightened(0.35))
 	var info := L.t("%d/%d   ★ %d/%d") % [prog.done, Levels.PER_WORLD, prog.stars, Levels.PER_WORLD * 3]
-	draw_string_outline(f, Vector2(0, 64 + 158), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, Design.CAPTION, 4, Design.OUTLINE)
-	draw_string(f, Vector2(0, 64 + 158), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, Design.CAPTION, Design.TEXT)
+	draw_string(f, Vector2(0, 64 + 158), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, Design.CAPTION, Design.TEXT_DIM)
 	var bar := Rect2(40, 74 + 158, size.x - 80, 8)
 	draw_style_box(Design.flat(Color(0, 0, 0, 0.35), 4), bar)
 	if prog.done > 0:
@@ -164,7 +163,7 @@ func _paint_node(ci: Control, sz: Vector2, n: int, stars: int, unlocked: bool, c
 		Icons.draw(ci, "lock", c, r * 1.1, Color(1, 1, 1, 0.85))
 		return
 	var txt_col := Design.OUTLINE if current else Design.TEXT
-	ci.draw_string_outline(f, c + Vector2(-r, 8), str(n), HORIZONTAL_ALIGNMENT_CENTER, r * 2, 22, 5 if not current else 0, Design.OUTLINE)
+	ci.draw_string_outline(f, c + Vector2(-r, 8), str(n), HORIZONTAL_ALIGNMENT_CENTER, r * 2, 22, 1 if not current else 0, Design.OUTLINE)
 	ci.draw_string(f, c + Vector2(-r, 8), str(n), HORIZONTAL_ALIGNMENT_CENTER, r * 2, 22, txt_col)
 	for i in 3:
 		var sc := c + Vector2((i - 1) * 15, r + 6 - (4 if i == 1 else 0))

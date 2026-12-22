@@ -62,23 +62,11 @@ static func plain_card(parent: Control, tint := Color(0, 0, 0, 0)) -> VBoxContai
 
 ## Colorful toy card: the color as a glossy gradient with a darker 3D lip and a shine band.
 static func toy_card(parent: Control, color: Color) -> VBoxContainer:
-	color = color.darkened(0.3)  # deep, jewel-toned cards: easy on the eyes on the dusk scenery
+	# Category accent as a tint on the calm surface (one design system, different accents).
 	var p := PanelContainer.new()
-	var pad := StyleBoxEmpty.new()
-	pad.set_content_margin_all(Design.S_M + 2)
-	pad.content_margin_bottom = Design.S_M + 8
-	p.add_theme_stylebox_override("panel", pad)
-	p.draw.connect(func():
-		var r := Rect2(Vector2.ZERO, p.size)
-		p.draw_style_box(Design.flat(Color(0, 0, 0, 0.0), Design.R_LG, Design.SHADOW_2), r)
-		p.draw_style_box(Design.flat(color.darkened(0.3), Design.R_LG), r)  # lip
-		var face := Rect2(r.position, r.size - Vector2(0, 7))
-		p.draw_style_box(Design.flat(color.darkened(0.08), Design.R_LG), face)
-		var top := Design.flat(color.lightened(0.12), Design.R_LG)
-		top.corner_radius_bottom_left = 0
-		top.corner_radius_bottom_right = 0
-		p.draw_style_box(top, Rect2(face.position, Vector2(face.size.x, face.size.y * 0.5)))
-		p.draw_style_box(Design.flat(Color(1, 1, 1, 0.16), Design.R_MD), Rect2(face.position + Vector2(10, 6), Vector2(face.size.x - 20, 14))))
+	var sb := Design.card_box(Design.SURFACE.lerp(color, 0.28), Design.S_M + 2)
+	sb.border_color = Color(color, 0.35)
+	p.add_theme_stylebox_override("panel", sb)
 	parent.add_child(p)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", Design.S_S)
@@ -86,8 +74,11 @@ static func toy_card(parent: Control, color: Color) -> VBoxContainer:
 	return box
 
 ## Back button + centered title.
+## Pages build their toolbar row with this; the menu lifts any node marked "toolbar" out of the
+## scrolling content into its fixed TopToolbar (see Menu.show_page).
 static func header(parent: Control, text: String, back: Callable) -> void:
 	var row := HBoxContainer.new()
+	row.set_meta("toolbar", true)
 	var b := DrawButton.icon("back", Vector2(56, 56), "", "Back")
 	b.pressed.connect(back)
 	row.add_child(b)

@@ -19,7 +19,7 @@ func reduced_motion() -> bool:
 
 # Every BaseButton gets the same press feedback without per-screen wiring.
 func _on_node_added(n: Node) -> void:
-	if n is BaseButton:
+	if n is BaseButton and not n.pressed.is_connected(_click):  # re-added nodes (toolbar lift) keep theirs
 		n.button_down.connect(_press_feedback.bind(n))
 		n.pressed.connect(_click)
 

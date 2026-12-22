@@ -10,9 +10,9 @@ func _menu() -> Control:
 
 func _texts(menu) -> String:
 	var out := []
-	for b in menu._page.find_children("*", "Button", true, false):
+	for b in menu.find_children("*", "Button", true, false):
 		out.append(b.tooltip_text)
-	for l in menu._page.find_children("*", "Label", true, false):
+	for l in menu.find_children("*", "Label", true, false):
 		out.append(l.text)
 	return " | ".join(out)
 

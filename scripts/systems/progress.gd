@@ -223,6 +223,20 @@ func stat_value(stat: String) -> int:
 			for l in levels.values():
 				b = maxi(b, l.score)
 			return b
+		"games_played":
+			return GameState.games_played
+		"total_stars":
+			return total_stars()
+		"discovered":
+			return discovered.size()
+		"themes_completed":
+			return Themes.ORDER.filter(func(t): var tp := theme_progress(t); return tp.total > 0 and tp.found >= tp.total).size()
+		"missions_claimed":
+			return claimed.keys().filter(func(k): return str(k).begins_with("mission:")).size()
+		"challenges":
+			return GameState.challenges_completed.size()
+		"player_level":
+			return player_level()
 	return 0
 
 func check_achievements() -> void:

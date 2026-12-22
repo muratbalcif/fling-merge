@@ -93,7 +93,7 @@ func test_profile_page_builds_and_navigates() -> void:
 	var menu = await _menu()
 	menu.show_page("profile")
 	await wait_frames(2)
-	var labels: Array = menu._page.find_children("*", "Label", true, false).map(func(l): return l.text)
+	var labels: Array = menu.find_children("*", "Label", true, false).map(func(l): return l.text)  # title lives in the fixed toolbar
 	for want in ["PROFILE", "Statistics", "Game Modes", "Collection", "Customize Profile"]:
 		check(labels.any(func(t): return want in t), "profile missing " + want)
 	check(labels.any(func(t): return t == "Not played yet"), "unplayed mode not marked honestly")

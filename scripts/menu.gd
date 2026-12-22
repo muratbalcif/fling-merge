@@ -10,7 +10,9 @@ var _difficulty := GameState.difficulty
 var _safe := MarginContainer.new()
 var _scroll := ScrollContainer.new()
 var _page := VBoxContainer.new()
-var _nav := PanelContainer.new()  # bottom navigation, outside the scroll so it stays put
+var _nav := PanelContainer.new()  # BottomToolbar: outside the scroll so it stays put
+var _top := PanelContainer.new()  # TopToolbar: fixed, receives the page's "toolbar" row
+var _fade := Control.new()        # Adventure-only soft transition under the TopToolbar
 ## Bottom nav entries: [icon, caption, page]. Shown on home and on these pages.
 const NAV := [["mission", "Missions", "missions"], ["trophy", "Awards", "achievements"],
 		["gift", "Collection", "collection"], ["palette", "Style", "cosmetics"], ["settings", "Settings", "settings"]]
@@ -34,34 +36,30 @@ func _ready() -> void:
 	_safe.add_theme_constant_override("margin_top", int(Design.S_M + insets.x))
 	_safe.add_theme_constant_override("margin_bottom", int(Design.S_M + insets.y))
 	add_child(_safe)
+	# MenuRoot > Background, SafeArea > VBox > TopToolbar (fixed) / content (scrolls) / BottomToolbar (fixed)
 	var frame := VBoxContainer.new()
 	frame.add_theme_constant_override("separation", Design.S_S)
 	_safe.add_child(frame)
+	_top.add_theme_stylebox_override("panel", toolbar_box())
+	_top.custom_minimum_size = Vector2(0, 60)
+	frame.add_child(_top)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# Soft fade at the scroll area's top and bottom edges instead of a hard cut: the
-	# mask's alpha (a vertical gradient) clips the scrolled content.
-	var fade := Gradient.new()
-	fade.offsets = PackedFloat32Array([0.0, 0.035, 0.965, 1.0])
-	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
-	var gt := GradientTexture2D.new()
-	gt.gradient = fade
-	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(0, 1)
-	gt.width = 4
-	gt.height = 256
-	var mask := TextureRect.new()
-	mask.texture = gt
-	mask.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	mask.stretch_mode = TextureRect.STRETCH_SCALE
-	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-	mask.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	frame.add_child(mask)
+	var content := Control.new()  # ContentViewport: the only scrolling region
+	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.clip_contents = true
+	frame.add_child(content)
 	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mask.add_child(_scroll)
-	var nav_sb := Design.flat(Color(Design.OUTLINE, 0.85), Design.R_LG, Design.SHADOW_2)
-	nav_sb.set_content_margin_all(Design.S_XS)
-	_nav.add_theme_stylebox_override("panel", nav_sb)
+	content.add_child(_scroll)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_fade.custom_minimum_size = Vector2(0, 36)
+	_fade.draw.connect(func():  # toolbar surface melting into the campaign world
+		var c := Design.BG_TOP
+		_fade.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(_fade.size.x, 0), Vector2(_fade.size.x, _fade.size.y), Vector2(0, _fade.size.y)]),
+				PackedColorArray([Color(c, 0.85), Color(c, 0.85), Color(c, 0.0), Color(c, 0.0)])))
+	content.add_child(_fade)
+	_nav.add_theme_stylebox_override("panel", toolbar_box())
 	frame.add_child(_nav)
 	Monetization.store.purchase_result.connect(_on_purchase_result)
 	Monetization.store.restore_result.connect(_on_restore_result)
@@ -129,11 +127,37 @@ func show_page(page: String, animate := true) -> void:
 	_scroll.scroll_vertical = 0
 	_velocity = 0.0
 	call("_build_" + page)
+	_lift_toolbar()
+	_fade.visible = page == "campaign"
 	_build_nav()
 	if animate:
 		UX.page_in(_page)
 		if page != "home":  # home has its own entrance
 			UX.stagger_in(_page)
+
+## Shared surface for both fixed toolbars: soft, translucent, rounded, no heavy shadow.
+static func toolbar_box() -> StyleBoxFlat:
+	var sb := Design.flat(Color(Design.SURFACE, 0.72), Design.R_LG)
+	sb.set_border_width_all(1)
+	sb.border_color = Color(1, 1, 1, 0.08)
+	sb.set_content_margin_all(Design.S_XS)
+	sb.content_margin_left = Design.S_S
+	sb.content_margin_right = Design.S_S
+	return sb
+
+## Moves the page's toolbar row (UIKit.header / home top bar) into the fixed TopToolbar.
+func _lift_toolbar() -> void:
+	for c in _top.get_children():
+		c.queue_free()
+	var bar: Control = null
+	for c in _page.get_children():
+		if c.has_meta("toolbar"):
+			bar = c
+			break
+	_top.visible = bar != null
+	if bar:
+		_page.remove_child(bar)
+		_top.add_child(bar)
 
 ## Rebuilds the open page in place (no animation, same scroll position).
 func _rebuild_page() -> void:
@@ -150,6 +174,7 @@ func _home() -> void:
 func _build_home() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", Design.S_S)
+	top.set_meta("toolbar", true)
 	top.add_child(HomeWidgets.avatar(show_page.bind("profile")))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -274,7 +299,7 @@ func _mode_card(m: Dictionary) -> void:
 		btns.add_child(UIKit.button("Play" if levels == 0 else "Endless", _start_mode.bind(m.id, 0), 56, "LightButton"))
 	if levels > 0:
 		var n := mini(st.level, levels)
-		btns.add_child(UIKit.button(L.t("Level %d ▶") % n, _start_mode.bind(m.id, n), 56, "GoldButton"))
+		btns.add_child(UIKit.button(L.t("Level %d ▶") % n, _start_mode.bind(m.id, n), 56, "PrimaryButton"))
 	card.add_child(btns)
 
 func _start_mode(id: String, level: int) -> void:
@@ -407,21 +432,47 @@ func _claim(id: String) -> void:
 
 func _build_achievements() -> void:
 	UIKit.header(_page, "Achievements", _home)
+	Progress.check_achievements()  # new awards already earned by existing saves unlock here
 	_page.add_child(UIKit.label(L.t("%d / %d unlocked") % [Progress.achievements.size(), ProgressData.ACHIEVEMENTS.size()], UIKit.SIZE_SMALL, UIKit.DIM))
-	for def in ProgressData.ACHIEVEMENTS:
-		var got: bool = Progress.achievements.has(def.id)
-		var box := UIKit.card(_page, Color(Design.GOLD, 0.16) if got else Color(0, 0, 0, 0))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", Design.S_M)
-		row.add_child(UIKit.icon("trophy" if got else "lock", 36, Design.GOLD if got else Color(1, 1, 1, 0.4)))
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(UIKit.label(def.name, UIKit.SIZE_BODY, Design.GOLD if got else Design.TEXT, false))
-		var v := mini(Progress.stat_value(def.stat), def.target)
-		col.add_child(UIKit.label("%s · %d/%d" % [L.t(def.text), v, def.target], UIKit.SIZE_SMALL, UIKit.DIM, false))
-		row.add_child(col)
-		row.add_child(UIKit.label("+%d" % def.coins, UIKit.SIZE_SMALL, UIKit.GOLD, false))
-		box.add_child(row)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 10)
+	bar.max_value = ProgressData.ACHIEVEMENTS.size()
+	bar.value = Progress.achievements.size()
+	_page.add_child(bar)
+	for g in ProgressData.ACHIEVEMENT_GROUPS:
+		var defs := ProgressData.ACHIEVEMENTS.filter(func(d): return d.stat in g[1])
+		var done := defs.filter(func(d): return Progress.achievements.has(d.id)).size()
+		var head := HBoxContainer.new()
+		var t := UIKit.label(g[0], 20, Design.TEXT, false)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(t)
+		head.add_child(UIKit.label("%d/%d" % [done, defs.size()], UIKit.SIZE_SMALL, UIKit.DIM, false))
+		_page.add_child(head)
+		for def in defs:
+			_achievement_card(def)
+
+func _achievement_card(def: Dictionary) -> void:
+	var got: bool = Progress.achievements.has(def.id)
+	var box := UIKit.card(_page, Color(Design.GOLD, 0.16) if got else Color(0, 0, 0, 0))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", Design.S_M)
+	row.add_child(UIKit.icon("trophy" if got else "lock", 36, Design.GOLD if got else Color(1, 1, 1, 0.4)))
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(UIKit.label(def.name, UIKit.SIZE_BODY, Design.GOLD if got else Design.TEXT, false))
+	var v := mini(Progress.stat_value(def.stat), def.target)
+	col.add_child(UIKit.label("%s · %d/%d" % [L.t(def.text), v, def.target], UIKit.SIZE_SMALL, UIKit.DIM, false))
+	if not got:
+		var pb := ProgressBar.new()
+		pb.show_percentage = false
+		pb.custom_minimum_size = Vector2(0, 6)
+		pb.max_value = def.target
+		pb.value = v
+		col.add_child(pb)
+	row.add_child(col)
+	row.add_child(UIKit.label("+%d" % def.coins, UIKit.SIZE_SMALL, UIKit.GOLD, false))
+	box.add_child(row)
 
 # --- Rewards (wallet) -------------------------------------------------------------------
 
@@ -768,7 +819,7 @@ func _build_themes() -> void:
 			GameState.theme_id = id
 			GameState.save_stats()
 			Audio.play("reward")
-			_rebuild_page(), 52, "LightButton" if chosen else "GoldButton")
+			_rebuild_page(), 52, "LightButton" if chosen else "PrimaryButton")
 		b.disabled = chosen
 		box.add_child(b)
 

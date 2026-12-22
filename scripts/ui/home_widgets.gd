@@ -71,7 +71,7 @@ static func play_button(cb: Callable) -> DrawButton:
 		var x := (sz.x - tw) / 2 + 16
 		var y := face.position.y + face.size.y / 2 + fs * 0.36
 		Icons.draw(ci, "play", Vector2(x - 26, face.position.y + face.size.y / 2), 30, Design.TEXT)
-		ci.draw_string_outline(f, Vector2(x, y + 3), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Design.PRIMARY.darkened(0.45))
+		ci.draw_string_outline(f, Vector2(x, y + 3), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 2, Design.PRIMARY.darkened(0.45))
 		ci.draw_string(f, Vector2(x, y), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Design.TEXT)
 	b.pressed.connect(cb)
 	add_press_scale(b, 0.96)
@@ -85,7 +85,7 @@ static func category_card(id: String, title: String, subtitle: String, cb: Calla
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_stretch_ratio = 1.0
 	b.tooltip_text = title
-	var tint: Color = CARD_COLORS.get(id, Design.SECONDARY).darkened(0.25)
+	var tint: Color = Design.SURFACE_HI.lerp(CARD_COLORS.get(id, Design.SECONDARY), 0.45)
 	b.painter = func(ci: Control, sz: Vector2):
 		var down := 3.0 if b.is_pressed() else 0.0
 		ci.draw_style_box(Design.flat(tint.darkened(0.35), Design.R_MD), Rect2(Vector2(0, 6), sz - Vector2(0, 2)))  # 3D lip
