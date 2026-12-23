@@ -97,14 +97,13 @@ func _complete(txn: Dictionary) -> void:
 		analytics.log_event("purchase_failed", {"product_id": id, "error": "unverified"})
 		purchase_result.emit(id, "failed", "Purchase could not be verified.")
 		return
-	var consumable: bool = MonetizationConfig.product(id).get("type") == "consumable"
 	if m.processed.has(tid):
-		provider.finish(txn, consumable)  # redelivered: finish again, grant nothing
+		provider.finish(txn, false)  # redelivered: finish again, grant nothing
 		return
-	RewardManager.grant_product(m, id, tid)
+	RewardManager.grant_product(m, id)
 	m.processed[tid] = true
 	m.save_state()
-	provider.finish(txn, consumable)
+	provider.finish(txn, false)
 	m.ads.note_purchase()
 	analytics.log_event("purchase_completed", {"product_id": id})
 	purchase_result.emit(id, "purchased", "Thank you!")

@@ -15,25 +15,10 @@ const DEFAULTS := {
 	"daily_bonus_ad_multiplier": 3, "powerup_ads_per_day": 3,
 }
 
-## type: consumable | non_consumable. grant: what the reward service gives (no gameplay advantage
-## beyond coins/cosmetics; coins are also earnable by playing).
+## Remove Ads is the only thing sold: themes and collections are free, coins are earned by playing.
 const PRODUCTS := {
-	"merge_coins_500": {"type": "consumable", "name": "Pouch of Coins", "description": "500 Merge Coins", "grant": {"coins": 500}},
-	"merge_coins_1200": {"type": "consumable", "name": "Bag of Coins", "description": "1,200 Merge Coins", "grant": {"coins": 1200}},
-	"merge_coins_3000": {"type": "consumable", "name": "Chest of Coins", "description": "3,000 Merge Coins", "grant": {"coins": 3000}},
-	"merge_coins_7000": {"type": "consumable", "name": "Vault of Coins", "description": "7,000 Merge Coins", "grant": {"coins": 7000}},
-	"merge_coins_15000": {"type": "consumable", "name": "Mountain of Coins", "description": "15,000 Merge Coins", "grant": {"coins": 15000}},
 	"remove_ads": {"type": "non_consumable", "name": "Remove Ads", "description": "No more interstitial ads. Optional reward ads stay available.", "grant": {"entitlement": "remove_ads"}},
-	"premium_fruit_theme": {"type": "non_consumable", "name": "Fruit Merge", "description": "Unlock the Fruit theme", "grant": {"theme": "fruit"}},
-	"premium_drink_theme": {"type": "non_consumable", "name": "Drink Merge", "description": "Unlock the Drink theme", "grant": {"theme": "drink"}},
-	"premium_sweet_theme": {"type": "non_consumable", "name": "Sweet Merge", "description": "Unlock the Sweet theme", "grant": {"theme": "sweet"}},
-	"premium_animal_theme": {"type": "non_consumable", "name": "Animal Merge", "description": "Unlock the Animal theme", "grant": {"theme": "animal"}},
-	"golden_collection": {"type": "non_consumable", "name": "Golden Collection", "description": "Gold Rim jar + Sunset background", "grant": {"cosmetics": ["jar_gold", "bg_sunset"]}},
-	"rainbow_collection": {"type": "non_consumable", "name": "Rainbow Collection", "description": "Neon orbs + Sparkle trail", "grant": {"cosmetics": ["orb_neon", "trail_sparkle"]}},
-	"legendary_collection": {"type": "non_consumable", "name": "Legendary Collection", "description": "All four premium themes", "grant": {"themes": ["fruit", "drink", "sweet", "animal"]}},
 }
-## Merge Coin price to unlock a theme by playing (themes are never purchase-only).
-const THEME_COIN_PRICE := 1000
 
 static var _values := {}
 static var _units := {}

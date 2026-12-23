@@ -4,7 +4,7 @@ extends Control
 
 const GAME_SCENE := "res://scenes/Main.tscn"
 const PAGES := ["home", "campaign", "modes", "challenges", "missions", "achievements", "rewards",
-		"cosmetics", "profile", "settings", "themes", "collection", "shop", "remove_ads"]
+		"cosmetics", "profile", "settings", "themes", "collection", "free_rewards", "remove_ads"]
 
 var _difficulty := GameState.difficulty
 var _safe := MarginContainer.new()
@@ -183,7 +183,7 @@ func _home() -> void:
 
 func _build_home() -> void:
 	_page.add_theme_constant_override("separation", Design.S_S)  # home must fit one screen
-	var top := HomeStyle.status_bar(show_page.bind("profile"), show_page.bind("shop"))
+	var top := HomeStyle.status_bar(show_page.bind("profile"), show_page.bind("free_rewards"))
 	top.set_meta("toolbar", true)
 	_page.add_child(top)
 	_page.add_child(_flex(0.4))
@@ -195,6 +195,7 @@ func _build_home() -> void:
 	play.ready.connect(func(): UX.pulse(play, 0.025, 1.8))
 	_page.add_child(HomeStyle.best_pill())
 	_page.add_child(_flex(0.3))
+	_page.add_child(_promo_row())
 	var open_modes := GameModeRegistry.MODES.filter(func(m): return GameModeRegistry.is_unlocked(m.id)).size()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", Design.S_S + 2)
@@ -208,6 +209,23 @@ func _build_home() -> void:
 		UX.pop_in(cards[i], 0.08 + i * 0.07, 0.85)
 	_page.add_child(row)
 	_page.add_child(_flex(0.4))
+
+## Free rewards (badge while the daily bonus waits) and Remove Ads (gone once owned).
+func _promo_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", Design.S_S + 2)
+	var ready_now: bool = not Monetization.daily_bonus_claimed()
+	var free := HomeStyle.promo_card("gift", "Free rewards",
+			L.t("%d coins") % int(MonetizationConfig.get_value("daily_bonus_coins")) if ready_now else L.t("Claimed ✓"),
+			ready_now, show_page.bind("free_rewards"))
+	row.add_child(free)
+	if ready_now:
+		free.ready.connect(func(): UX.pulse(free, 0.02, 1.6))
+	if not Monetization.has_remove_ads():
+		var ads := HomeStyle.promo_card("no_ads", "Remove Ads", L.t("One-time"), false, show_page.bind("remove_ads"))
+		Monetization.entitlements_changed.connect(ads.hide)  # startup restore can land while home is open
+		row.add_child(ads)
+	return row
 
 ## Spacer that shares the leftover height on tall screens (no dead band above the nav).
 func _flex(ratio: float) -> Control:
@@ -721,7 +739,7 @@ func _toggle(parent: Control, text: String, on: bool, cb: Callable) -> void:
 ## Every theme is free; selection only changes visuals and sounds (scores and levels are shared).
 func _build_themes() -> void:
 	UIKit.header(_page, "Themes", _home)
-	_page.add_child(UIKit.label("Pick the objects you merge. Unlock themes with Merge Coins you earn by playing.", UIKit.SIZE_SMALL, UIKit.DIM))
+	_page.add_child(UIKit.label("Pick the objects you merge. Every theme and collection is free: switch any time.", UIKit.SIZE_SMALL, UIKit.DIM))
 	for id in Themes.ORDER:
 		var t := Themes.info(id)
 		var tc := theme_color(id)
@@ -760,9 +778,6 @@ func _build_themes() -> void:
 		bar.max_value = prog.total
 		bar.value = prog.found
 		box.add_child(bar)
-		if not Monetization.theme_unlocked(id):
-			_theme_unlock_row(box, id)
-			continue
 		var chosen: bool = GameState.theme_id == id
 		var b := UIKit.button("✓ Selected" if chosen else "Select", func():
 			GameState.theme_id = id
@@ -771,6 +786,28 @@ func _build_themes() -> void:
 			_rebuild_page(), 52, "LightButton" if chosen else "PrimaryButton")
 		b.disabled = chosen
 		box.add_child(b)
+		if not chosen:
+			box.add_child(UIKit.button("Preview", _open_preview.bind(t.name, id), 48))
+	_page.add_child(UIKit.title("Collections"))
+	for c in Cosmetics.COLLECTIONS:
+		_collection_card(c)
+
+## A collection dresses up the Classic theme (orb skins and backgrounds only show there).
+func _collection_card(c: Dictionary) -> void:
+	var look: Dictionary = c.look
+	var active: bool = GameState.theme_id == Themes.DEFAULT and look.keys().all(func(k): return Cosmetics.selected(k) == look[k])
+	var box := UIKit.toy_card(_page, Design.GOLD if active else theme_color(Themes.DEFAULT))
+	box.add_child(UIKit.label(c.name, 22, Color.WHITE, false))
+	box.add_child(UIKit.label(c.description, UIKit.SIZE_SMALL, Design.TEXT, false))
+	box.add_child(UIKit.button("Turn off" if active else "Select", func():
+		for k in look:
+			Progress.select_cosmetic(Cosmetics.DEFAULTS[k] if active else look[k])
+		GameState.theme_id = Themes.DEFAULT
+		GameState.save_stats()
+		Audio.play("reward")
+		_rebuild_page(), 52, "LightButton" if active else "PrimaryButton"))
+	if not active:
+		box.add_child(UIKit.button("Preview", _open_preview.bind(c.name, Themes.DEFAULT, look), 48))
 
 ## Live banner on top of a theme card: the theme's own animated scenery (sky, hills,
 ## decorations, floating characters) at full brightness.
@@ -882,34 +919,13 @@ func _collection_cell(id: String, l: int) -> Control:
 var _shop_status: Label
 var _store_msg := ""
 
-func _build_shop() -> void:
-	UIKit.header(_page, "Shop", _home)
+func _build_free_rewards() -> void:
+	UIKit.header(_page, "Free rewards", _home)
 	var top := HBoxContainer.new()
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_child(UIKit.coin_pill(show_page.bind("rewards")))
 	_page.add_child(top)
-	_store_banner()
 	_free_rewards_card()
-	# Remove Ads
-	var ra := UIKit.card(_page)
-	ra.add_child(UIKit.label("Remove Ads", 20, Design.TEXT, false))
-	ra.add_child(UIKit.label("Owned ✓" if Monetization.has_remove_ads() else "One-time purchase. No more interstitial ads.",
-			UIKit.SIZE_SMALL, Design.SUCCESS if Monetization.has_remove_ads() else UIKit.DIM, false))
-	ra.add_child(UIKit.button("Details", show_page.bind("remove_ads"), 48))
-	# Coins (consumable)
-	var coins := UIKit.card(_page)
-	coins.add_child(UIKit.label("Merge Coins", 20, Design.TEXT, false))
-	coins.add_child(UIKit.label("Consumable: can be bought again. Coins are also earned by playing.", UIKit.SIZE_SMALL, UIKit.DIM, false))
-	for id in ["merge_coins_500", "merge_coins_1200", "merge_coins_3000", "merge_coins_7000", "merge_coins_15000"]:
-		_product_row(coins, id, "coin")
-	# Themes + collections (one-time)
-	var themes := UIKit.card(_page)
-	themes.add_child(UIKit.label("Themes & Collections", 20, Design.TEXT, false))
-	themes.add_child(UIKit.label("One-time purchases. Cosmetic only: no gameplay advantage.", UIKit.SIZE_SMALL, UIKit.DIM, false))
-	for id in ["premium_fruit_theme", "premium_drink_theme", "premium_sweet_theme", "premium_animal_theme",
-			"legendary_collection", "golden_collection", "rainbow_collection"]:
-		_product_row(themes, id, "palette")
-	_page.add_child(UIKit.button("Restore Purchases", _user_restore, 52))
 
 ## Store status line: test store, unavailable store, and the last purchase message.
 func _store_banner() -> void:
@@ -921,30 +937,6 @@ func _store_banner() -> void:
 	_shop_status.visible = _store_msg != ""
 	_page.add_child(_shop_status)
 
-func _product_row(parent: Control, id: String, icon: String) -> void:
-	var p := MonetizationConfig.product(id)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", Design.S_S)
-	row.add_child(UIKit.icon(icon, 30))
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var n := UIKit.label(p.name, UIKit.SIZE_BODY, Design.TEXT, false)
-	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(n)
-	var d := UIKit.label(p.description, 12, UIKit.DIM, false)
-	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(d)
-	var g: Dictionary = p.grant
-	var look := {}
-	for c in g.get("cosmetics", []):
-		look[Cosmetics.get_item(c).type] = c
-	var themes: Array = g.get("themes", [g.theme] if g.has("theme") else [])
-	if not themes.is_empty() or not look.is_empty():  # coins and Remove Ads have nothing to show
-		col.add_child(UIKit.button("Preview", _open_preview.bind(p.name, themes, look), 40))
-	row.add_child(col)
-	row.add_child(_buy_button(id))
-	parent.add_child(row)
-
 ## Price button: the store's own price text, ownership, busy and unavailable states.
 func _buy_button(id: String) -> Button:
 	var b := Button.new()
@@ -952,7 +944,7 @@ func _buy_button(id: String) -> Button:
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.add_theme_font_size_override("font_size", 16)
 	var st := Monetization.store
-	if st.owns(id) or (id.begins_with("premium_") and Monetization.theme_unlocked(MonetizationConfig.product(id).grant.theme)):
+	if st.owns(id):
 		b.text = "✓ Owned"
 		b.disabled = true
 	elif st.busy.has(id):
@@ -997,20 +989,20 @@ func _on_restore_result(ok: bool, count: int) -> void:
 
 ## Rebuild the open store-related page, keeping the scroll position.
 func _refresh_store_pages() -> void:
-	if current_page in ["shop", "remove_ads", "themes", "missions", "settings"] and not is_instance_valid(_popup):
+	if current_page in ["free_rewards", "remove_ads", "missions", "settings"] and not is_instance_valid(_popup):
 		_rebuild_page()
 
 # --- Remove Ads -----------------------------------------------------------------------------
 
 func _build_remove_ads() -> void:
-	UIKit.header(_page, "Remove Ads", show_page.bind("shop"))
+	UIKit.header(_page, "Remove Ads", _home)
 	_store_banner()
 	var box := UIKit.card(_page)
 	var owned := Monetization.has_remove_ads()
 	box.add_child(UIKit.title("Owned ✓" if owned else "Play without interruptions"))
 	for line in ["No interstitial ads between levels", "No banner ads, now or in future updates",
 			"Optional reward ads stay available (only if you choose them)", "One-time payment, restorable on new devices"]:
-		box.add_child(UIKit.label("•  " + line, UIKit.SIZE_BODY, Design.TEXT, false))
+		box.add_child(UIKit.label("•  " + L.t(line), UIKit.SIZE_BODY, Design.TEXT, false))
 	if owned:
 		box.add_child(UIKit.label("Thank you for supporting Fling Merge!", UIKit.SIZE_BODY, Design.SUCCESS))
 	else:
@@ -1046,40 +1038,16 @@ func _free_rewards_card() -> void:
 	elif left > 0:
 		box.add_child(UIKit.label("Reward ads aren't available right now.", UIKit.SIZE_SMALL, UIKit.DIM, false))
 
-# --- Preview (try before you buy) ---------------------------------------------------------------
+# --- Preview ------------------------------------------------------------------------------------
 
-## Shows themes (one at a time) or a cosmetic look in a small live scene. Nothing is unlocked.
-func _open_preview(title: String, themes: Array, look := {}) -> void:
+## Shows a theme or a cosmetic look in a small live scene. Nothing is selected or unlocked.
+func _open_preview(title: String, theme: String, look := {}) -> void:
 	var box := _open_modal(330)
 	box.add_child(UIKit.title(title))
-	var view := ItemPreview.new(themes[0] if not themes.is_empty() else Themes.DEFAULT, look)
-	box.add_child(view)
-	if themes.size() > 1:
-		var name_l := UIKit.label(Themes.info(themes[0]).name, UIKit.SIZE_BODY, Design.GOLD)
-		box.add_child(name_l)
-		box.add_child(UIKit.button("Next theme", func():
-			view.set_theme_id(themes[(themes.find(view.theme_id) + 1) % themes.size()])
-			name_l.text = Themes.info(view.theme_id).name, 48))
-	elif look.has("orb") or look.has("bg"):  # the other themes bring their own objects and background
+	box.add_child(ItemPreview.new(theme, look))
+	if look.has("orb") or look.has("bg"):  # the other themes bring their own objects and background
 		box.add_child(UIKit.label("Orb skins and backgrounds show in the Classic theme.", UIKit.SIZE_SMALL, UIKit.DIM))
 	box.add_child(UIKit.button("Close", _close_popup, 48, "FlatButton"))
-
-# --- Theme unlock ------------------------------------------------------------------------------
-
-func _theme_unlock_row(box: Control, id: String) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", Design.S_S)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var price := MonetizationConfig.THEME_COIN_PRICE
-	var coin_b := UIKit.button(L.t("Unlock ● %d") % price, func():
-		if Monetization.unlock_theme_with_coins(id):
-			Audio.play("reward")
-		_rebuild_page(), 52, "GoldButton")
-	coin_b.disabled = Progress.coins < price
-	row.add_child(coin_b)
-	row.add_child(_buy_button("premium_%s_theme" % id))
-	box.add_child(row)
-	box.add_child(UIKit.button("Preview", _open_preview.bind(Themes.info(id).name, [id]), 48))
 
 # --- Privacy & purchases (Settings) -------------------------------------------------------------
 

@@ -252,7 +252,7 @@ func check_achievements() -> void:
 # --- Cosmetics ----------------------------------------------------------------
 
 func is_owned(id: String) -> bool:
-	return id in owned or (has_node("/root/Monetization") and get_node("/root/Monetization").cosmetic_entitled(id))
+	return id in owned
 
 func buy_cosmetic(id: String) -> bool:
 	var it := Cosmetics.get_item(id)

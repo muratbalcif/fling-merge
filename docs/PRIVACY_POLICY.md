@@ -38,7 +38,7 @@ Rewarded ads are always optional. You can play the whole Game without watching t
 
 ## 4. In-app purchases
 
-Purchases (for example, removing ads or unlocking themes) are processed by the Apple App Store or Google Play. Their privacy policies apply:
+Purchases (removing ads) are processed by the Apple App Store or Google Play. Their privacy policies apply:
 
 - Apple: https://www.apple.com/legal/privacy/
 - Google: https://policies.google.com/privacy

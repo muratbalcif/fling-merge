@@ -60,7 +60,7 @@ static func sprite(ci: CanvasItem, theme: String, lvl: int, c: Vector2, s: float
 # --- status bar -----------------------------------------------------------------------------
 
 ## Glass status bar: avatar + level + XP, gift (shop), coins + plus. Real values only.
-static func status_bar(on_profile: Callable, on_shop: Callable) -> Control:
+static func status_bar(on_profile: Callable, on_rewards: Callable) -> Control:
 	var p := PanelContainer.new()
 	var sb := Design.flat(Color(GLASS, 0.78), 34)
 	sb.set_border_width_all(2)
@@ -102,14 +102,14 @@ static func status_bar(on_profile: Callable, on_shop: Callable) -> Control:
 	var gift := DrawButton.new()
 	gift.theme_type_variation = "FlatButton"
 	gift.custom_minimum_size = Vector2(56, 58)
-	gift.tooltip_text = "Shop"
+	gift.tooltip_text = "Free rewards"
 	gift.painter = func(ci: Control, sz: Vector2):
 		var c := sz / 2
 		ci.draw_circle(c + Vector2(0, 2), 25, Color("#7A62D6"))
 		ci.draw_circle(c, 25, Color("#A891F2"))
 		ci.draw_circle(c - Vector2(0, 3), 20, Color("#B8A4F7"))
 		gift_icon(ci, c, 26)
-	gift.pressed.connect(on_shop)
+	gift.pressed.connect(on_rewards)
 	HomeWidgets.add_press_scale(gift)
 	row.add_child(gift)
 	row.add_child(_divider())
@@ -130,7 +130,7 @@ static func status_bar(on_profile: Callable, on_shop: Callable) -> Control:
 		ci.draw_circle(pc, 14, GREEN)
 		ci.draw_rect(Rect2(pc - Vector2(7, 2), Vector2(14, 4)), Color.WHITE)
 		ci.draw_rect(Rect2(pc - Vector2(2, 7), Vector2(4, 14)), Color.WHITE)
-	coins.pressed.connect(on_shop)
+	coins.pressed.connect(on_rewards)
 	Progress.coins_changed.connect(coins.bump)
 	HomeWidgets.add_press_scale(coins)
 	row.add_child(coins)
@@ -258,6 +258,52 @@ static func _leaf(ci: CanvasItem, p: Vector2, len: float, ang: float, col: Color
 		var t := k / 8.0
 		pts.append(p + d * len * t - n * sin(t * PI) * len * 0.32)
 	ci.draw_colored_polygon(pts, col)
+
+# --- promo cards (free rewards, Remove Ads) ---------------------------------------------------
+
+const PROMO_H := 62.0
+const PROMO := {"gift": [Color("#FF9CC8"), Color("#EE5597"), Color("#B83A72")],
+		"no_ads": [Color("#7CC0FF"), Color("#3F7FE6"), Color("#2A58AE")]}
+
+## Wide button: icon on the left, title and a small line on the right, optional "!" badge.
+static func promo_card(id: String, title: String, subtitle: String, badge: bool, cb: Callable) -> DrawButton:
+	var b := DrawButton.new()
+	b.theme_type_variation = "FlatButton"
+	b.custom_minimum_size = Vector2(0, PROMO_H)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.tooltip_text = title
+	var cc: Array = PROMO[id]
+	b.painter = func(ci: Control, sz: Vector2):
+		var down := 3.0 if b.is_pressed() else 0.0
+		ci.draw_style_box(Design.flat(cc[2], 20), Rect2(Vector2(0, 5), sz - Vector2(0, 5)))
+		var face := Rect2(Vector2(0, down), sz - Vector2(0, 6))
+		round_grad(ci, face, 20, cc[0], cc[1])
+		ci.draw_style_box(Design.flat(Color(1, 1, 1, 0.28), 4), Rect2(face.position + Vector2(16, 4), Vector2(face.size.x - 32, 5)))
+		var c := Vector2(30, face.get_center().y + 1)
+		var f := Design.bold_font()
+		ci.draw_circle(c, 20, Color(1, 1, 1, 0.24))
+		if id == "gift":
+			gift_icon(ci, c, 26)
+		else:  # crossed-out "AD"
+			ci.draw_style_box(Design.flat(Color.WHITE, 5), Rect2(c - Vector2(14, 10), Vector2(28, 20)))
+			ci.draw_string(f, c + Vector2(-14, 5), "AD", HORIZONTAL_ALIGNMENT_CENTER, 28, 14, cc[2])
+			ci.draw_line(c + Vector2(-15, 14), c + Vector2(15, -14), Color("#FF4F6E"), 4, true)
+		var x := 56.0
+		var w := sz.x - x - 8
+		var t := L.t(title)
+		var fs := 17
+		while fs > 11 and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+			fs -= 1
+		ci.draw_string(f, Vector2(x, c.y - 2), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+		ci.draw_string(f, Vector2(x, c.y + 15), subtitle, HORIZONTAL_ALIGNMENT_LEFT, w, 13, Color("#FFF3C4"))
+		if badge:
+			var bc := Vector2(sz.x - 10, 8)
+			ci.draw_circle(bc, 11, Color.WHITE)
+			ci.draw_circle(bc, 9, Color("#FF3B5C"))
+			ci.draw_string(f, bc + Vector2(-9, 5), "!", HORIZONTAL_ALIGNMENT_CENTER, 18, 14, Color.WHITE)
+	b.pressed.connect(cb)
+	HomeWidgets.add_press_scale(b)
+	return b
 
 # --- feature cards ----------------------------------------------------------------------------
 

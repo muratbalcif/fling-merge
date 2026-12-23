@@ -178,13 +178,13 @@ func test_cosmetic_unlocking() -> void:
 	Progress.grant("test:rich", {"coins": 500})
 	check(Progress.buy_cosmetic("orb_pastel") and Progress.coins == 350, "purchase failed")
 	check(not Progress.buy_cosmetic("orb_pastel") and Progress.coins == 350, "bought twice")
-	check(not Progress.select_cosmetic("orb_neon"), "selected a locked item")
+	check(not Progress.select_cosmetic("frame_rainbow"), "selected a locked item")
 	check(Progress.select_cosmetic("orb_pastel") and Cosmetics.selected("orb") == "orb_pastel", "select failed")
 	check(Cosmetics.orb_color(Color.RED) != Color.RED, "skin not applied")
-	# Progression unlock: 15 stars unlocks the sparkle trail.
-	for n in range(1, 6):
+	# Progression unlock: 60 stars unlocks the rainbow frame.
+	for n in range(1, 21):
 		Progress.complete_level(Levels.id_for(n), 3, 10)
-	check(Progress.is_owned("trail_sparkle"), "star unlock did not grant trail")
+	check(Progress.is_owned("frame_rainbow"), "star unlock did not grant frame")
 	Progress.load_progress()
 	check(Cosmetics.selected("orb") == "orb_pastel" and Progress.is_owned("orb_pastel"), "cosmetics not persisted")
 

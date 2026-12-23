@@ -11,13 +11,13 @@ const DEFAULTS := {"orb": "orb_default", "jar": "jar_default", "bg": "bg_default
 const ITEMS := [
 	{"id": "orb_default", "type": "orb", "name": "Classic", "unlock": {}},
 	{"id": "orb_pastel", "type": "orb", "name": "Pastel", "unlock": {"coins": 150}},
-	{"id": "orb_neon", "type": "orb", "name": "Neon", "unlock": {"stars": 30}},
+	{"id": "orb_neon", "type": "orb", "name": "Neon", "unlock": {}},
 	{"id": "jar_default", "type": "jar", "name": "Glass", "unlock": {}},
-	{"id": "jar_gold", "type": "jar", "name": "Gold Rim", "unlock": {"achievement": "levels_10"}},
+	{"id": "jar_gold", "type": "jar", "name": "Gold Rim", "unlock": {}},
 	{"id": "bg_default", "type": "bg", "name": "Night", "unlock": {}},
-	{"id": "bg_sunset", "type": "bg", "name": "Sunset", "unlock": {"coins": 200}},
+	{"id": "bg_sunset", "type": "bg", "name": "Sunset", "unlock": {}},
 	{"id": "trail_none", "type": "trail", "name": "None", "unlock": {}},
-	{"id": "trail_sparkle", "type": "trail", "name": "Sparkle", "unlock": {"stars": 15}},
+	{"id": "trail_sparkle", "type": "trail", "name": "Sparkle", "unlock": {}},
 	# Profile. Avatars: art = [theme, level] (a collection object) or "" (person icon).
 	{"id": "avatar_default", "type": "avatar", "name": "Player", "unlock": {}, "art": ""},
 	{"id": "avatar_orange", "type": "avatar", "name": "Orange", "unlock": {"discover": "fruit_3"}, "art": ["fruit", 3]},
@@ -35,6 +35,12 @@ const ITEMS := [
 	{"id": "title_perfectionist", "type": "title", "name": "Perfectionist", "unlock": {"achievement": "first_three_star"}},
 	{"id": "title_high_scorer", "type": "title", "name": "High Scorer", "unlock": {"achievement": "high_score"}},
 	{"id": "title_legend", "type": "title", "name": "Legend", "unlock": {"achievement": "levels_100"}},
+]
+
+## Free ready-made looks on the Themes page: several cosmetics applied together.
+const COLLECTIONS := [
+	{"name": "Golden Collection", "description": "Gold Rim jar + Sunset background", "look": {"jar": "jar_gold", "bg": "bg_sunset"}},
+	{"name": "Rainbow Collection", "description": "Neon orbs + Sparkle trail", "look": {"orb": "orb_neon", "trail": "trail_sparkle"}},
 ]
 
 const RAINBOW := [Color("#FF5D8F"), Color("#FF9A3C"), Color("#FFD23F"), Color("#3EE6C1"), Color("#4DA8FF"), Color("#A779FF")]

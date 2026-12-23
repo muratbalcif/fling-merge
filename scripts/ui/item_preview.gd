@@ -1,4 +1,4 @@
-## Try-before-you-buy scene: a small looping shot into a jar, drawn with the game's own orb,
+## Live preview of a theme or cosmetic look: a small looping shot into a jar, drawn with the game's own orb,
 ## background, jar and trail looks. Never changes the player's selection or save.
 class_name ItemPreview
 extends Control
@@ -20,13 +20,9 @@ func _init(theme := Themes.DEFAULT, cosmetics := {}) -> void:
 	custom_minimum_size = Vector2(0, 320)
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_theme_id(theme)
-
-func set_theme_id(theme: String) -> void:
 	theme_id = theme
 	for l in range(1, OrbData.MAX_LEVEL + 1):
 		Themes.texture(theme, l)  # load outside _draw
-	queue_redraw()
 
 func _ready() -> void:
 	set_process(not GameState.reduced_motion)

@@ -24,7 +24,7 @@ func test_home_shows_live_progress() -> void:
 	var menu = await _menu()
 	var t := _texts(menu)
 	check("Classic · " in t, "PLAY line missing: " + t)
-	for want in ["Play", "Profile", "Shop", "Adventure", "Game Modes", "Themes"]:
+	for want in ["Play", "Profile", "Free rewards", "Remove Ads", "Adventure", "Game Modes", "Themes"]:
 		check(want in t, "home missing " + want)
 	menu.free()
 
@@ -98,3 +98,18 @@ func test_fits_small_and_reference_screens() -> void:
 		check(menu._nav.get_combined_minimum_size().x <= menu._safe.size.x + 0.5, "nav overflows at %s" % sz)
 		menu.free()
 	tree.root.size = Vector2i(390, 844)
+
+func test_home_promos_fit_and_hide_when_owned() -> void:
+	var menu = await _menu()
+	await wait_frames(3)
+	check(menu._page.get_combined_minimum_size().y <= menu._scroll.size.y + 0.5,
+			"home does not fit: %s > %s" % [menu._page.get_combined_minimum_size().y, menu._scroll.size.y])
+	var ads: Button = menu._page.find_children("*", "Button", true, false).filter(func(b): return b.tooltip_text == "Remove Ads")[0]
+	var mon = tree.root.get_node("Monetization")
+	mon.add_entitlement("remove_ads")
+	check(not ads.visible, "Remove Ads still offered after a restore")
+	menu.show_page("home")
+	await wait_frames(2)
+	check(not "Remove Ads" in _texts(menu), "Remove Ads offered to an owner")
+	mon.revoke_entitlement("remove_ads")
+	menu.free()

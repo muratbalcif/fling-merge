@@ -16,7 +16,6 @@ var store := PurchaseManager.new()
 ## the game usable offline between restores.
 var entitlements := {}    # product_id -> true
 var processed := {}       # store transaction id -> true (duplicate protection)
-var earned_themes := {}   # theme -> true, unlocked with Merge Coins (or owned before themes were locked)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -86,11 +85,8 @@ func add_entitlement(id: String) -> bool:
 	if entitlements.has(id):
 		return false
 	entitlements[id] = true
-	var grant: Dictionary = MonetizationConfig.product(id).get("grant", {})
 	if id == "remove_ads":
 		analytics.log_event("remove_ads_activated")
-	for t in _themes_of(grant):
-		analytics.log_event("premium_theme_unlocked", {"theme": t})
 	save_state()
 	entitlements_changed.emit()
 	return true
@@ -98,42 +94,8 @@ func add_entitlement(id: String) -> bool:
 func revoke_entitlement(id: String) -> void:
 	if not entitlements.erase(id):
 		return
-	if not theme_unlocked(GameState.theme_id):
-		GameState.theme_id = Themes.DEFAULT
-		GameState.save_stats()
 	save_state()
 	entitlements_changed.emit()
-
-func _themes_of(grant: Dictionary) -> Array:
-	var out: Array = grant.get("themes", []).duplicate()
-	if grant.has("theme"):
-		out.append(grant.theme)
-	return out
-
-## Classic is free; others by Merge Coins or purchase (never purchase-only).
-func theme_unlocked(theme: String) -> bool:
-	if theme == Themes.DEFAULT or earned_themes.has(theme):
-		return true
-	for id in entitlements:
-		if theme in _themes_of(MonetizationConfig.product(id).get("grant", {})):
-			return true
-	return false
-
-func unlock_theme_with_coins(theme: String) -> bool:
-	if theme_unlocked(theme) or not Themes.is_valid(theme):
-		return false
-	if not Progress.spend(MonetizationConfig.THEME_COIN_PRICE, "theme:" + theme):
-		return false
-	earned_themes[theme] = true
-	save_state()
-	entitlements_changed.emit()
-	return true
-
-func cosmetic_entitled(cosmetic_id: String) -> bool:
-	for id in entitlements:
-		if cosmetic_id in MonetizationConfig.product(id).get("grant", {}).get("cosmetics", []):
-			return true
-	return false
 
 # --- Rewarded placements (all optional; rewards only after the SDK reward callback) --------------
 
@@ -190,26 +152,17 @@ func watch_for_powerup(on_done := Callable()) -> bool:
 func load_state() -> void:
 	entitlements = {}
 	processed = {}
-	earned_themes = {}
 	ads.levels_since_interstitial = 0
 	consent.from_dict({})
 	var cfg := ConfigFile.new()
 	var err := cfg.load(save_path)
 	if err != OK:
-		# First run with locked themes: players who already played keep every theme they had.
-		if GameState.games_played > 0:
-			for t in Themes.ORDER:
-				if t != Themes.DEFAULT:
-					earned_themes[t] = true
 		return
 	for id in _arr(cfg, "entitlements", "cache"):
 		if MonetizationConfig.product(str(id)).get("type") == "non_consumable":
 			entitlements[str(id)] = true
 	for id in _arr(cfg, "transactions", "processed"):
 		processed[str(id)] = true
-	for t in _arr(cfg, "themes", "earned"):
-		if Themes.is_valid(str(t)):
-			earned_themes[str(t)] = true
 	var c: Variant = cfg.get_value("consent", "state", {})
 	consent.from_dict(c if typeof(c) == TYPE_DICTIONARY else {})
 	var n: Variant = cfg.get_value("ads", "levels_since_interstitial", 0)
@@ -224,7 +177,6 @@ func save_state() -> void:
 	cfg.set_value("meta", "version", VERSION)
 	cfg.set_value("entitlements", "cache", entitlements.keys())
 	cfg.set_value("transactions", "processed", processed.keys())
-	cfg.set_value("themes", "earned", earned_themes.keys())
 	cfg.set_value("consent", "state", consent.to_dict())
 	cfg.set_value("ads", "levels_since_interstitial", ads.levels_since_interstitial)
 	if cfg.save(save_path) != OK:

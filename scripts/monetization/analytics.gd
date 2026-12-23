@@ -6,7 +6,7 @@ extends RefCounted
 
 const EVENTS := ["ad_impression", "rewarded_ad_started", "rewarded_ad_completed", "rewarded_ad_failed",
 		"interstitial_shown", "purchase_started", "purchase_completed", "purchase_failed",
-		"purchase_restored", "remove_ads_activated", "premium_theme_unlocked"]
+		"purchase_restored", "remove_ads_activated"]
 const ALLOWED_PARAMS := ["placement", "format", "product_id", "state", "error", "count", "theme"]
 const BUFFER := 200
 

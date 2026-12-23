@@ -62,20 +62,17 @@ level** (Next / Map), after the end modal is closed. Rules (config):
 
 | ID | Type | Grant |
 |---|---|---|
-| merge_coins_500 / 1200 / 3000 / 7000 / 15000 | consumable | Merge Coins |
 | remove_ads | non-consumable | no interstitials/banners (rewarded stays) |
-| premium_fruit/drink/sweet/animal_theme | non-consumable | that theme (also unlockable for 1000 coins) |
-| golden_collection | non-consumable | Gold Rim jar + Sunset background |
-| rainbow_collection | non-consumable | Neon orbs + Sparkle trail |
-| legendary_collection | non-consumable | all four themes |
+
+Remove Ads is the only product. Themes and collections are free; coins are only earned by playing.
 
 Names/descriptions: `MonetizationConfig.PRODUCTS`. Prices are always the store's `price_text`.
 Cosmetic only: no product changes physics, scores or difficulty.
 
-Duplicate protection: consumables are granted under `iap:<transaction id>` and the id is kept in
-`[transactions] processed`; redelivered transactions are finished again but never re-granted.
+Duplicate protection: processed transaction ids are kept in `[transactions] processed`; redelivered
+transactions are finished again but never re-granted.
 Unverified transactions are never granted. Restore replaces the entitlement cache with the
-store's list (refunds/revocations are removed; a revoked active theme falls back to Classic).
+store's list (refunds/revocations are removed).
 
 ### Receipt validation (production)
 Local data is **not** proof of purchase. Before launch, add server-side validation:

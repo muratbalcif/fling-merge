@@ -7,12 +7,8 @@ extends RefCounted
 static func grant_ad_reward(event_id: String, reward: Dictionary) -> bool:
 	return Progress.grant(event_id, reward)
 
-## Verified purchase. Consumables are keyed by the store transaction id; non-consumables
-## become entitlements (idempotent by nature). Returns false if nothing new was granted.
-static func grant_product(m: Node, product_id: String, txn_id: String) -> bool:
-	var p := MonetizationConfig.product(product_id)
-	if p.is_empty():
+## Verified purchase: becomes an entitlement (idempotent). Returns false if nothing new was granted.
+static func grant_product(m: Node, product_id: String) -> bool:
+	if MonetizationConfig.product(product_id).is_empty():
 		return false
-	if p.type == "consumable":
-		return Progress.grant("iap:" + txn_id, {"coins": int(p.grant.get("coins", 0))})
 	return m.add_entitlement(product_id)

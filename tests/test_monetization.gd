@@ -161,63 +161,73 @@ func test_remove_ads_purchase_and_effects() -> void:
 
 func test_purchase_cancel_and_failure_grant_nothing() -> void:
 	await _settle()
-	var before: int = pr.coins
 	_shop().next_result = "cancelled"
-	_m().store.buy("merge_coins_500")
+	_m().store.buy("remove_ads")
 	await _settle()
 	_shop().next_result = "failed"
-	_m().store.buy("merge_coins_500")
+	_m().store.buy("remove_ads")
 	await _settle()
 	_shop().next_result = "pending"
-	_m().store.buy("merge_coins_500")
+	_m().store.buy("remove_ads")
 	await _settle()
-	check(pr.coins == before, "coins granted without a completed purchase")
+	check(not _m().has_remove_ads(), "granted without a completed purchase")
 
-func test_consumable_granted_once_per_transaction() -> void:
+func test_redelivered_transaction_is_finished_again() -> void:
 	await _settle()
-	var before: int = pr.coins
 	var txns := []
 	_shop().transaction_updated.connect(func(t): txns.append(t))
-	_m().store.buy("merge_coins_1200")
+	_m().store.buy("remove_ads")
 	await _settle()
-	check(pr.coins - before == 1200, "coins not granted")
+	var results := []
+	_m().store.purchase_result.connect(func(_i, s, _msg): results.append(s))
 	_shop().redeliver(txns[0])
 	await _settle()
-	check(pr.coins - before == 1200, "redelivered transaction granted twice")
+	check(_m().has_remove_ads() and results.is_empty(), "redelivered transaction processed twice")
 	check(_shop().finished.count(txns[0].id) == 2, "transaction not finished")
-	_m().store.buy("merge_coins_500")
-	await _settle()
-	check(pr.coins - before == 1700, "second purchase not granted")
 
 func test_unverified_purchase_not_granted() -> void:
 	await _settle()
-	var before: int = pr.coins
-	_shop().redeliver({"id": "x1", "product_id": "merge_coins_500", "state": "purchased", "verified": false})
+	_shop().redeliver({"id": "x1", "product_id": "remove_ads", "state": "purchased", "verified": false})
 	await _settle()
-	check(pr.coins == before, "unverified purchase granted")
+	check(not _m().has_remove_ads(), "unverified purchase granted")
 
-func test_premium_theme_entitlement() -> void:
+func test_themes_and_collections_are_free() -> void:
 	await _settle()
-	check(not _m().theme_unlocked("fruit"), "fruit unlocked for a new player")
-	_m().store.buy("premium_fruit_theme")
-	await _settle()
-	check(_m().theme_unlocked("fruit") and not _m().theme_unlocked("drink"), "wrong theme unlocked")
-	pr.coins = 5000
-	check(_m().unlock_theme_with_coins("drink") and pr.coins == 4000, "coin unlock failed")
-	pr.coins = 10
-	check(not _m().unlock_theme_with_coins("sweet") and pr.coins == 10, "unlock with too few coins")
+	pr.coins = 0
+	check(MonetizationConfig.PRODUCTS.keys() == ["remove_ads"], "something besides Remove Ads is sold")
+	var menu = load("res://scenes/Menu.tscn").instantiate()
+	tree.root.add_child(menu)
+	menu.show_page("themes")
+	await wait_frames(2)
+	var selects := func(): return menu._page.find_children("*", "Button", true, false).filter(func(b): return b.text == "Select")
+	check(selects.call().size() == Themes.ORDER.size() - 1 + Cosmetics.COLLECTIONS.size(), "something is not selectable")
+	selects.call()[0].pressed.emit()
+	await wait_frames(2)
+	check(gs.theme_id == Themes.ORDER[1], "theme not selected for free")
+	for n in Cosmetics.COLLECTIONS.size():  # the collections are the last cards
+		var left: Array = selects.call()
+		left[left.size() - Cosmetics.COLLECTIONS.size() + n].pressed.emit()
+		await wait_frames(2)
+		var look: Dictionary = Cosmetics.COLLECTIONS[n].look
+		check(look.keys().all(func(k): return Cosmetics.selected(k) == look[k]), "collection look not applied")
+		check(gs.theme_id == Themes.DEFAULT, "collection not shown on Classic")
+		menu._page.find_children("*", "Button", true, false).filter(func(b): return b.text == "Turn off")[0].pressed.emit()
+		await wait_frames(2)
+		check(look.keys().all(func(k): return Cosmetics.selected(k) == Cosmetics.DEFAULTS[k]), "collection not turned off")
+	check(pr.coins == 0, "coins changed")
+	menu.free()
 
 func test_restore_and_revocation() -> void:
 	await _settle()
-	_shop().owned = ["remove_ads", "premium_animal_theme"]
+	_shop().owned = ["remove_ads", "premium_animal_theme"]  # the theme was sold in an earlier version
 	_m().store.restore()
 	await _settle()
-	check(_m().has_remove_ads() and _m().theme_unlocked("animal"), "restore did not grant")
+	check(_m().has_remove_ads(), "restore did not grant")
 	gs.theme_id = "animal"
-	_shop().owned = ["remove_ads"]  # animal theme refunded
+	_shop().owned = []  # refunded
 	_m().store.restore()
 	await _settle()
-	check(not _m().theme_unlocked("animal") and gs.theme_id == Themes.DEFAULT, "revoked theme still active")
+	check(not _m().has_remove_ads() and gs.theme_id == "animal", "revocation wrong")
 
 func test_shop_save_load_and_compat() -> void:
 	await _settle()
@@ -231,11 +241,6 @@ func test_shop_save_load_and_compat() -> void:
 	cfg.save(_m().save_path)
 	_m().load_state()
 	check(_m().entitlements.keys() == ["remove_ads"] and _m().processed.is_empty(), "bad shop save not validated")
-	# Players from before locked themes keep every theme.
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(_m().save_path))
-	gs.games_played = 4
-	_m().load_state()
-	check(_m().theme_unlocked("sweet") and _m().theme_unlocked("animal"), "returning player lost themes")
 
 func test_consent_states() -> void:
 	var c := ConsentManager.new()
@@ -272,7 +277,7 @@ func test_shop_pages_build() -> void:
 	var menu = load("res://scenes/Menu.tscn").instantiate()
 	tree.root.add_child(menu)
 	await tree.process_frame
-	for p in ["shop", "remove_ads", "settings", "themes", "missions"]:
+	for p in ["free_rewards", "remove_ads", "settings", "themes", "missions"]:
 		menu.show_page(p)
 		await tree.process_frame
 		check(menu._page.get_child_count() > 1, "page %s empty" % p)
@@ -285,7 +290,7 @@ func test_preview_unlocks_and_changes_nothing() -> void:
 	var menu = load("res://scenes/Menu.tscn").instantiate()
 	tree.root.add_child(menu)
 	var selected: Dictionary = pr.selected.duplicate()
-	for page in ["shop", "themes", "cosmetics"]:
+	for page in ["themes", "cosmetics"]:
 		menu.show_page(page)
 		await wait_frames(2)
 		var buttons: Array = menu._page.find_children("*", "Button", true, false).filter(
@@ -298,5 +303,5 @@ func test_preview_unlocks_and_changes_nothing() -> void:
 					"preview did not open on " + page)
 			menu._close_popup()
 	check(Cosmetics.preview.is_empty(), "preview look leaked")
-	check(pr.coins == 5000 and pr.selected == selected and not _m().theme_unlocked("fruit"), "preview changed player state")
+	check(pr.coins == 5000 and pr.selected == selected, "preview changed player state")
 	menu.free()

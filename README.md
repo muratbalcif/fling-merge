@@ -76,16 +76,16 @@ challenges and levels.
 
 ## Monetization (optional)
 Rewarded ads (continue, double coins, daily bonus, extra power-up), capped interstitials between
-completed levels, a shop (coins, themes, collections, Remove Ads) and privacy settings, built on
+completed levels, a one-time Remove Ads purchase and privacy settings, built on
 `scripts/monetization/` with mock providers for debug builds and tests. **Real AdMob / Play
 Billing / StoreKit are not connected yet**: see [docs/MONETIZATION.md](docs/MONETIZATION.md).
-Themes unlock with 1000 Merge Coins (or purchase); players from before keep all themes.
+All themes and collections are free; pick them on the Themes page.
 
 ## Save data
 `user://save.cfg`: bests per mode, games played, total merges and score, completed challenges,
 claimed rewards, power-up stock, volume and mute, plus a `[settings]` section (vibration,
 reduced motion, tutorial done, theme). `user://shop.cfg`: entitlement cache, processed
-transaction ids, coin-unlocked themes, consent state, interstitial counter. Older saves load unchanged; players with games played skip the tutorial.
+transaction ids, consent state, interstitial counter. Older saves load unchanged; players with games played skip the tutorial.
 
 ## Visuals & UX (Phase 4)
 - **Design system** `scripts/ui/design.gd`: color, type, radius, spacing, shadow tokens and one

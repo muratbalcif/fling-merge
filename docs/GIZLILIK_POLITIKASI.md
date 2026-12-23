@@ -38,7 +38,7 @@ Oyun, Google AdMob üzerinden banner, geçiş ve isteğe bağlı ödüllü rekla
 
 ## 4. Uygulama içi satın almalar
 
-Satın almalar (örneğin reklamları kaldırma veya tema açma) Apple App Store ya da Google Play tarafından işlenir. Onların gizlilik politikaları geçerlidir:
+Satın almalar (reklamları kaldırma) Apple App Store ya da Google Play tarafından işlenir. Onların gizlilik politikaları geçerlidir:
 
 - Apple: https://www.apple.com/legal/privacy/
 - Google: https://policies.google.com/privacy
