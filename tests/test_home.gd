@@ -99,13 +99,20 @@ func test_fits_small_and_reference_screens() -> void:
 		menu.free()
 	tree.root.size = Vector2i(390, 844)
 
-func test_home_promos_fit_and_hide_when_owned() -> void:
+func test_toolbar_promos_fit_and_hide_when_owned() -> void:
 	var menu = await _menu()
 	await wait_frames(3)
 	check(menu._page.get_combined_minimum_size().y <= menu._scroll.size.y + 0.5,
 			"home does not fit: %s > %s" % [menu._page.get_combined_minimum_size().y, menu._scroll.size.y])
-	var ads: Button = menu._page.find_children("*", "Button", true, false).filter(func(b): return b.tooltip_text == "Remove Ads")[0]
+	var ads: Button = menu.find_children("*", "Button", true, false).filter(func(b): return b.tooltip_text == "Remove Ads")[0]
 	var mon = tree.root.get_node("Monetization")
+	var bar: Control = ads.get_parent().get_parent()
+	check(bar.get_meta("toolbar", false), "Remove Ads is not in the toolbar")
+	check(bar.get_combined_minimum_size().x + 110 <= bar.size.x, "toolbar leaves no room for the level")
+	var waiting: int = mon.free_rewards_waiting()
+	check(waiting > 0, "fresh day has no free reward badge")
+	mon.claim_daily_bonus(false)
+	check(mon.free_rewards_waiting() == waiting - 1, "badge did not drop after the daily bonus")
 	mon.add_entitlement("remove_ads")
 	check(not ads.visible, "Remove Ads still offered after a restore")
 	menu.show_page("home")

@@ -56,7 +56,7 @@ const TR := {
 	"Optional reward ads stay available (only if you choose them)": "İsteğe bağlı ödüllü reklamlar kalır (sadece sen seçersen)",
 	"One-time payment, restorable on new devices": "Tek seferlik ödeme, yeni cihazlarda geri yüklenebilir",
 	"Thank you for supporting Fling Merge!": "Fling Merge'ü desteklediğin için teşekkürler!",
-	"Free rewards": "Ücretsiz ödüller", "One-time": "Tek seferlik", "Daily bonus claimed ✓ Come back tomorrow!": "Günlük bonus alındı ✓ Yarın yine gel!",
+	"Free rewards": "Ücretsiz ödüller", "Daily bonus claimed ✓ Come back tomorrow!": "Günlük bonus alındı ✓ Yarın yine gel!",
 	"Claim %d coins": "%d coin al", "AD ▶ Watch to claim %d": "REKLAM ▶ İzle, %d al",
 	"AD ▶ +1 power-up (%d left today)": "REKLAM ▶ +1 güçlendirme (bugün %d kaldı)",
 	"Reward ads aren't available right now.": "Ödüllü reklamlar şu an kullanılamıyor.",

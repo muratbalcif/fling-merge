@@ -183,7 +183,7 @@ func _home() -> void:
 
 func _build_home() -> void:
 	_page.add_theme_constant_override("separation", Design.S_S)  # home must fit one screen
-	var top := HomeStyle.status_bar(show_page.bind("profile"), show_page.bind("free_rewards"))
+	var top := HomeStyle.status_bar(show_page.bind("profile"), show_page.bind("remove_ads"), show_page.bind("free_rewards"))
 	top.set_meta("toolbar", true)
 	_page.add_child(top)
 	_page.add_child(_flex(0.4))
@@ -195,7 +195,6 @@ func _build_home() -> void:
 	play.ready.connect(func(): UX.pulse(play, 0.025, 1.8))
 	_page.add_child(HomeStyle.best_pill())
 	_page.add_child(_flex(0.3))
-	_page.add_child(_promo_row())
 	var open_modes := GameModeRegistry.MODES.filter(func(m): return GameModeRegistry.is_unlocked(m.id)).size()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", Design.S_S + 2)
@@ -209,23 +208,6 @@ func _build_home() -> void:
 		UX.pop_in(cards[i], 0.08 + i * 0.07, 0.85)
 	_page.add_child(row)
 	_page.add_child(_flex(0.4))
-
-## Free rewards (badge while the daily bonus waits) and Remove Ads (gone once owned).
-func _promo_row() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", Design.S_S + 2)
-	var ready_now: bool = not Monetization.daily_bonus_claimed()
-	var free := HomeStyle.promo_card("gift", "Free rewards",
-			L.t("%d coins") % int(MonetizationConfig.get_value("daily_bonus_coins")) if ready_now else L.t("Claimed ✓"),
-			ready_now, show_page.bind("free_rewards"))
-	row.add_child(free)
-	if ready_now:
-		free.ready.connect(func(): UX.pulse(free, 0.02, 1.6))
-	if not Monetization.has_remove_ads():
-		var ads := HomeStyle.promo_card("no_ads", "Remove Ads", L.t("One-time"), false, show_page.bind("remove_ads"))
-		Monetization.entitlements_changed.connect(ads.hide)  # startup restore can land while home is open
-		row.add_child(ads)
-	return row
 
 ## Spacer that shares the leftover height on tall screens (no dead band above the nav).
 func _flex(ratio: float) -> Control:

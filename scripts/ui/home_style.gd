@@ -59,8 +59,9 @@ static func sprite(ci: CanvasItem, theme: String, lvl: int, c: Vector2, s: float
 
 # --- status bar -----------------------------------------------------------------------------
 
-## Glass status bar: avatar + level + XP, gift (shop), coins + plus. Real values only.
-static func status_bar(on_profile: Callable, on_rewards: Callable) -> Control:
+## Glass status bar: avatar + level + XP, Remove Ads (gone once owned), free rewards with a
+## badge, coins. Real values only.
+static func status_bar(on_profile: Callable, on_ads: Callable, on_rewards: Callable) -> Control:
 	var p := PanelContainer.new()
 	var sb := Design.flat(Color(GLASS, 0.78), 34)
 	sb.set_border_width_all(2)
@@ -99,42 +100,63 @@ static func status_bar(on_profile: Callable, on_rewards: Callable) -> Control:
 	HomeWidgets.add_press_scale(av)
 	row.add_child(av)
 	row.add_child(_divider())
-	var gift := DrawButton.new()
-	gift.theme_type_variation = "FlatButton"
-	gift.custom_minimum_size = Vector2(56, 58)
-	gift.tooltip_text = "Free rewards"
-	gift.painter = func(ci: Control, sz: Vector2):
-		var c := sz / 2
-		ci.draw_circle(c + Vector2(0, 2), 25, Color("#7A62D6"))
-		ci.draw_circle(c, 25, Color("#A891F2"))
-		ci.draw_circle(c - Vector2(0, 3), 20, Color("#B8A4F7"))
-		gift_icon(ci, c, 26)
-	gift.pressed.connect(on_rewards)
-	HomeWidgets.add_press_scale(gift)
+	if not Monetization.has_remove_ads():
+		var ads := _round_button("Remove Ads", Color("#5AA2F5"), Color("#2A58AE"), no_ads_icon, on_ads)
+		Monetization.entitlements_changed.connect(ads.hide)  # startup restore can land while home is open
+		row.add_child(ads)
+	var gift := _round_button("Free rewards", Color("#A891F2"), Color("#7A62D6"), func(ci: Control, c: Vector2):
+		gift_icon(ci, c, 24)
+		var n := Monetization.free_rewards_waiting()
+		if n > 0:
+			var bc := c + Vector2(15, -17)
+			ci.draw_circle(bc, 11, Color.WHITE)
+			ci.draw_circle(bc, 9, Color("#FF3B5C"))
+			ci.draw_string(Design.bold_font(), bc + Vector2(-9, 5), str(n), HORIZONTAL_ALIGNMENT_CENTER, 18, 13, Color.WHITE), on_rewards)
+	var tick := Timer.new()  # reward ads finish loading in the background
+	tick.autostart = true
+	tick.timeout.connect(gift.refresh)
+	gift.add_child(tick)
+	if not Monetization.daily_bonus_claimed():
+		gift.ready.connect(func(): UX.pulse(gift, 0.05, 1.6))
 	row.add_child(gift)
-	row.add_child(_divider())
 	var coins := DrawButton.new()
 	coins.theme_type_variation = "FlatButton"
-	coins.custom_minimum_size = Vector2(126, 58)
+	coins.custom_minimum_size = Vector2(88, 58)
 	coins.tooltip_text = "Merge Coins"
 	coins.painter = func(ci: Control, sz: Vector2):
-		coin(ci, Vector2(18, sz.y / 2), 16)
+		coin(ci, Vector2(14, sz.y / 2), 13)
 		var txt := _thousands(Progress.coins)
 		var f := Design.bold_font()
 		var cfs := 20
-		while cfs > 12 and f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x > sz.x - 72:
+		while cfs > 12 and f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x > sz.x - 32:
 			cfs -= 1  # large balances shrink instead of being cut off
-		ci.draw_string(f, Vector2(38, sz.y / 2 + 7), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Design.TEXT)
-		var pc := Vector2(sz.x - 15, sz.y / 2)
-		ci.draw_circle(pc + Vector2(0, 2), 14, GREEN.darkened(0.3))
-		ci.draw_circle(pc, 14, GREEN)
-		ci.draw_rect(Rect2(pc - Vector2(7, 2), Vector2(14, 4)), Color.WHITE)
-		ci.draw_rect(Rect2(pc - Vector2(2, 7), Vector2(4, 14)), Color.WHITE)
+		ci.draw_string(f, Vector2(32, sz.y / 2 + 7), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Design.TEXT)
 	coins.pressed.connect(on_rewards)
 	Progress.coins_changed.connect(coins.bump)
 	HomeWidgets.add_press_scale(coins)
 	row.add_child(coins)
 	return p
+
+static func _round_button(tip: String, face: Color, lip: Color, art: Callable, cb: Callable) -> DrawButton:
+	var b := DrawButton.new()
+	b.theme_type_variation = "FlatButton"
+	b.custom_minimum_size = Vector2(48, 58)
+	b.tooltip_text = tip
+	b.painter = func(ci: Control, sz: Vector2):
+		var c := sz / 2
+		ci.draw_circle(c + Vector2(0, 2), 23, lip)
+		ci.draw_circle(c, 23, face)
+		ci.draw_circle(c - Vector2(0, 3), 18, face.lightened(0.15))
+		art.call(ci, c)
+	b.pressed.connect(cb)
+	HomeWidgets.add_press_scale(b)
+	return b
+
+## Crossed-out "AD".
+static func no_ads_icon(ci: CanvasItem, c: Vector2) -> void:
+	ci.draw_style_box(Design.flat(Color.WHITE, 5), Rect2(c - Vector2(14, 10), Vector2(28, 20)))
+	ci.draw_string(Design.bold_font(), c + Vector2(-14, 5), "AD", HORIZONTAL_ALIGNMENT_CENTER, 28, 14, Color("#2A58AE"))
+	ci.draw_line(c + Vector2(-15, 14), c + Vector2(15, -14), Color("#FF4F6E"), 4, true)
 
 static func _divider() -> Control:
 	var d := ColorRect.new()
@@ -258,52 +280,6 @@ static func _leaf(ci: CanvasItem, p: Vector2, len: float, ang: float, col: Color
 		var t := k / 8.0
 		pts.append(p + d * len * t - n * sin(t * PI) * len * 0.32)
 	ci.draw_colored_polygon(pts, col)
-
-# --- promo cards (free rewards, Remove Ads) ---------------------------------------------------
-
-const PROMO_H := 62.0
-const PROMO := {"gift": [Color("#FF9CC8"), Color("#EE5597"), Color("#B83A72")],
-		"no_ads": [Color("#7CC0FF"), Color("#3F7FE6"), Color("#2A58AE")]}
-
-## Wide button: icon on the left, title and a small line on the right, optional "!" badge.
-static func promo_card(id: String, title: String, subtitle: String, badge: bool, cb: Callable) -> DrawButton:
-	var b := DrawButton.new()
-	b.theme_type_variation = "FlatButton"
-	b.custom_minimum_size = Vector2(0, PROMO_H)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.tooltip_text = title
-	var cc: Array = PROMO[id]
-	b.painter = func(ci: Control, sz: Vector2):
-		var down := 3.0 if b.is_pressed() else 0.0
-		ci.draw_style_box(Design.flat(cc[2], 20), Rect2(Vector2(0, 5), sz - Vector2(0, 5)))
-		var face := Rect2(Vector2(0, down), sz - Vector2(0, 6))
-		round_grad(ci, face, 20, cc[0], cc[1])
-		ci.draw_style_box(Design.flat(Color(1, 1, 1, 0.28), 4), Rect2(face.position + Vector2(16, 4), Vector2(face.size.x - 32, 5)))
-		var c := Vector2(30, face.get_center().y + 1)
-		var f := Design.bold_font()
-		ci.draw_circle(c, 20, Color(1, 1, 1, 0.24))
-		if id == "gift":
-			gift_icon(ci, c, 26)
-		else:  # crossed-out "AD"
-			ci.draw_style_box(Design.flat(Color.WHITE, 5), Rect2(c - Vector2(14, 10), Vector2(28, 20)))
-			ci.draw_string(f, c + Vector2(-14, 5), "AD", HORIZONTAL_ALIGNMENT_CENTER, 28, 14, cc[2])
-			ci.draw_line(c + Vector2(-15, 14), c + Vector2(15, -14), Color("#FF4F6E"), 4, true)
-		var x := 56.0
-		var w := sz.x - x - 8
-		var t := L.t(title)
-		var fs := 17
-		while fs > 11 and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
-			fs -= 1
-		ci.draw_string(f, Vector2(x, c.y - 2), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
-		ci.draw_string(f, Vector2(x, c.y + 15), subtitle, HORIZONTAL_ALIGNMENT_LEFT, w, 13, Color("#FFF3C4"))
-		if badge:
-			var bc := Vector2(sz.x - 10, 8)
-			ci.draw_circle(bc, 11, Color.WHITE)
-			ci.draw_circle(bc, 9, Color("#FF3B5C"))
-			ci.draw_string(f, bc + Vector2(-9, 5), "!", HORIZONTAL_ALIGNMENT_CENTER, 18, 14, Color.WHITE)
-	b.pressed.connect(cb)
-	HomeWidgets.add_press_scale(b)
-	return b
 
 # --- feature cards ----------------------------------------------------------------------------
 

@@ -137,6 +137,10 @@ func powerup_ads_left() -> int:
 			used += 1
 	return int(MonetizationConfig.get_value("powerup_ads_per_day")) - used
 
+## Rewards the player can take right now: the daily bonus and the loaded reward ads.
+func free_rewards_waiting() -> int:
+	return int(not daily_bonus_claimed()) + (powerup_ads_left() if ads.rewarded_available() else 0)
+
 ## +1 power-up (deterministic pick per slot, so a repeated callback can't change or double it).
 func watch_for_powerup(on_done := Callable()) -> bool:
 	var slot := int(MonetizationConfig.get_value("powerup_ads_per_day")) - powerup_ads_left()
