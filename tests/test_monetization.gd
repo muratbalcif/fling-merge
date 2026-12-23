@@ -278,3 +278,7 @@ func test_shop_pages_build() -> void:
 		check(menu._page.get_child_count() > 1, "page %s empty" % p)
 	menu.free()
 	await new_game()
+
+func test_ios_sells_only_remove_ads() -> void:
+	check(MonetizationConfig.store_ids("iOS") == ["remove_ads"], "iOS store sells only Remove Ads")
+	check(MonetizationConfig.store_ids("Android").size() == MonetizationConfig.PRODUCTS.size(), "Android sells the full catalog")

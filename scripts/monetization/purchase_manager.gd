@@ -38,7 +38,7 @@ func start() -> void:
 func _on_ready_changed(ok: bool) -> void:
 	available = ok
 	if ok:
-		provider.fetch_products(MonetizationConfig.PRODUCTS.keys())
+		provider.fetch_products(MonetizationConfig.store_ids())
 		provider.restore()  # silent entitlement sync on start (also picks up unfinished purchases)
 	products_updated.emit()
 

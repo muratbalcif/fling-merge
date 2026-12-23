@@ -97,6 +97,7 @@ func _demo_state() -> void:
 	pr.selected.avatar = "avatar_watermelon"
 	pr.selected.frame = "frame_gold"
 	pr.selected.title = "title_explorer"
+	pr.check_achievements()  # award now so the menu has no level-up popup to show
 	pr.pending_level_ups = []
 
 # --- Rendering helpers -----------------------------------------------------------------

@@ -896,19 +896,20 @@ func _build_shop() -> void:
 	ra.add_child(UIKit.label("Owned ✓" if Monetization.has_remove_ads() else "One-time purchase. No more interstitial ads.",
 			UIKit.SIZE_SMALL, Design.SUCCESS if Monetization.has_remove_ads() else UIKit.DIM, false))
 	ra.add_child(UIKit.button("Details", show_page.bind("remove_ads"), 48))
-	# Coins (consumable)
-	var coins := UIKit.card(_page)
-	coins.add_child(UIKit.label("Merge Coins", 20, Design.TEXT, false))
-	coins.add_child(UIKit.label("Consumable: can be bought again. Coins are also earned by playing.", UIKit.SIZE_SMALL, UIKit.DIM, false))
-	for id in ["merge_coins_500", "merge_coins_1200", "merge_coins_3000", "merge_coins_7000", "merge_coins_15000"]:
-		_product_row(coins, id, "coin")
-	# Themes + collections (one-time)
-	var themes := UIKit.card(_page)
-	themes.add_child(UIKit.label("Themes & Collections", 20, Design.TEXT, false))
-	themes.add_child(UIKit.label("One-time purchases. Cosmetic only: no gameplay advantage.", UIKit.SIZE_SMALL, UIKit.DIM, false))
-	for id in ["premium_fruit_theme", "premium_drink_theme", "premium_sweet_theme", "premium_animal_theme",
-			"legendary_collection", "golden_collection", "rainbow_collection"]:
-		_product_row(themes, id, "palette")
+	if OS.get_name() != "iOS":  # iOS sells only Remove Ads; coins unlock themes and cosmetics
+		# Coins (consumable)
+		var coins := UIKit.card(_page)
+		coins.add_child(UIKit.label("Merge Coins", 20, Design.TEXT, false))
+		coins.add_child(UIKit.label("Consumable: can be bought again. Coins are also earned by playing.", UIKit.SIZE_SMALL, UIKit.DIM, false))
+		for id in ["merge_coins_500", "merge_coins_1200", "merge_coins_3000", "merge_coins_7000", "merge_coins_15000"]:
+			_product_row(coins, id, "coin")
+		# Themes + collections (one-time)
+		var themes := UIKit.card(_page)
+		themes.add_child(UIKit.label("Themes & Collections", 20, Design.TEXT, false))
+		themes.add_child(UIKit.label("One-time purchases. Cosmetic only: no gameplay advantage.", UIKit.SIZE_SMALL, UIKit.DIM, false))
+		for id in ["premium_fruit_theme", "premium_drink_theme", "premium_sweet_theme", "premium_animal_theme",
+				"legendary_collection", "golden_collection", "rainbow_collection"]:
+			_product_row(themes, id, "palette")
 	_page.add_child(UIKit.button("Restore Purchases", _user_restore, 52))
 
 ## Store status line: test store, unavailable store, and the last purchase message.
@@ -1052,8 +1053,9 @@ func _theme_unlock_row(box: Control, id: String) -> void:
 		_rebuild_page(), 52, "GoldButton")
 	coin_b.disabled = Progress.coins < price
 	row.add_child(coin_b)
-	var buy := _buy_button("premium_%s_theme" % id)
-	row.add_child(buy)
+	var pid := "premium_%s_theme" % id
+	if MonetizationConfig.store_ids().has(pid):  # not sold on iOS: coins only
+		row.add_child(_buy_button(pid))
 	box.add_child(row)
 
 # --- Privacy & purchases (Settings) -------------------------------------------------------------

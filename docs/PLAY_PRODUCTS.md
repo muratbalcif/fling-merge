@@ -61,3 +61,7 @@ golden_collection | 2.99 | Altın Koleksiyon | Altın Kenar kavanoz ve Gün Bat�
 rainbow_collection | 2.99 | Gökkuşağı Koleksiyonu | Neon top görünümü ve Işıltı izi. | Rainbow Collection | Neon orb skin and Sparkle trail.
 legendary_collection | 4.99 | Efsanevi Koleksiyon | Dört premium temanın hepsi: Meyve, İçecek, Tatlı ve Hayvan. | Legendary Collection | All four premium themes: Fruit, Drink, Sweet and Animal.
 ```
+
+## App Store
+
+App Store (iOS) tarafında yalnızca `remove_ads` satılır (2,99 USD, kalıcı / Non-Consumable). Coin paketleri, temalar ve koleksiyonlar iOS mağazasında listelenmez; oyuncular temaları ve kozmetikleri oyunda kazandıkları coinlerle açar.
