@@ -85,7 +85,12 @@ static func get_item(id: String) -> Dictionary:
 			return it
 	return {}
 
+## Looks forced while an ItemPreview draws (type -> id); empty the rest of the time.
+static var preview := {}
+
 static func selected(type: String) -> String:
+	if preview.has(type):
+		return preview[type]
 	return Progress.selected.get(type, DEFAULTS[type])
 
 static func orb_color(c: Color) -> Color:

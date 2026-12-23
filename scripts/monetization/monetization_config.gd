@@ -77,9 +77,5 @@ static func ad_unit(format: String) -> String:
 	var platform := "ios" if OS.get_name() == "iOS" else "android"
 	return _units.get("%s_%s" % [platform, format], "")
 
-## Products sold on this platform. iOS sells only Remove Ads; coins buy everything else in-game.
-static func store_ids(platform := OS.get_name()) -> Array:
-	return ["remove_ads"] if platform == "iOS" else PRODUCTS.keys()
-
 static func product(id: String) -> Dictionary:
 	return PRODUCTS.get(id, {})

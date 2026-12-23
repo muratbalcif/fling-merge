@@ -279,6 +279,24 @@ func test_shop_pages_build() -> void:
 	menu.free()
 	await new_game()
 
-func test_ios_sells_only_remove_ads() -> void:
-	check(MonetizationConfig.store_ids("iOS") == ["remove_ads"], "iOS store sells only Remove Ads")
-	check(MonetizationConfig.store_ids("Android").size() == MonetizationConfig.PRODUCTS.size(), "Android sells the full catalog")
+func test_preview_unlocks_and_changes_nothing() -> void:
+	await _settle()
+	pr.coins = 5000
+	var menu = load("res://scenes/Menu.tscn").instantiate()
+	tree.root.add_child(menu)
+	var selected: Dictionary = pr.selected.duplicate()
+	for page in ["shop", "themes", "cosmetics"]:
+		menu.show_page(page)
+		await wait_frames(2)
+		var buttons: Array = menu._page.find_children("*", "Button", true, false).filter(
+				func(b): return "Preview" in [b.text, b.tooltip_text])
+		check(not buttons.is_empty(), "no preview on " + page)
+		for b in buttons:
+			b.pressed.emit()
+			await wait_frames(2)
+			check(is_instance_valid(menu._popup) and menu._popup.find_children("*", "ItemPreview", true, false).size() == 1,
+					"preview did not open on " + page)
+			menu._close_popup()
+	check(Cosmetics.preview.is_empty(), "preview look leaked")
+	check(pr.coins == 5000 and pr.selected == selected and not _m().theme_unlocked("fruit"), "preview changed player state")
+	menu.free()

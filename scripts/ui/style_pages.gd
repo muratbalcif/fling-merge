@@ -272,6 +272,8 @@ static func _option(it: Dictionary, menu, art_h: float, type: String, side := fa
 	var name_l := UIKit.label(it.name, 16, Design.TEXT, not side)
 	info.add_child(name_l)
 	info.add_child(_action(it, type, menu))
+	if not Progress.is_owned(it.id):
+		info.add_child(pill_button("use", "Preview", menu._open_preview.bind(it.name, [], {type: it.id})))
 	return p
 
 static func _action(it: Dictionary, type: String, menu) -> DrawButton:

@@ -63,6 +63,8 @@ const TR := {
 	"Claim %d coins": "%d coin al", "AD ▶ Watch to claim %d": "REKLAM ▶ İzle, %d al",
 	"AD ▶ +1 power-up (%d left today)": "REKLAM ▶ +1 güçlendirme (bugün %d kaldı)",
 	"Reward ads aren't available right now.": "Ödüllü reklamlar şu an kullanılamıyor.",
+	"Preview": "Önizle", "Next theme": "Sonraki tema",
+	"Orb skins and backgrounds show in the Classic theme.": "Top görünümleri ve arka planlar Klasik temada görünür.",
 	"Unlock ● %d": "Kilidi Aç ● %d", "Privacy & ads": "Gizlilik ve reklamlar",
 	"Ads are child-safe and never personalized. We don't ask to track you.": "Reklamlar çocuklar için güvenlidir ve asla kişiselleştirilmez. Seni takip etmek için izin istemeyiz.",
 	"Personalized ads": "Kişiselleştirilmiş reklamlar", "Consent given": "İzin verildi",

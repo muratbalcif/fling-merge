@@ -64,4 +64,4 @@ legendary_collection | 4.99 | Efsanevi Koleksiyon | Dört premium temanın hepsi
 
 ## App Store
 
-App Store (iOS) tarafında yalnızca `remove_ads` satılır (2,99 USD, kalıcı / Non-Consumable). Coin paketleri, temalar ve koleksiyonlar iOS mağazasında listelenmez; oyuncular temaları ve kozmetikleri oyunda kazandıkları coinlerle açar.
+App Store (iOS) tarafında da aynı 13 ürün, aynı ID'lerle satılır. Coin paketleri Consumable, diğer ürünler Non-Consumable olarak eklenmelidir.

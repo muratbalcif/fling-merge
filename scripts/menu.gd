@@ -896,20 +896,19 @@ func _build_shop() -> void:
 	ra.add_child(UIKit.label("Owned ✓" if Monetization.has_remove_ads() else "One-time purchase. No more interstitial ads.",
 			UIKit.SIZE_SMALL, Design.SUCCESS if Monetization.has_remove_ads() else UIKit.DIM, false))
 	ra.add_child(UIKit.button("Details", show_page.bind("remove_ads"), 48))
-	if OS.get_name() != "iOS":  # iOS sells only Remove Ads; coins unlock themes and cosmetics
-		# Coins (consumable)
-		var coins := UIKit.card(_page)
-		coins.add_child(UIKit.label("Merge Coins", 20, Design.TEXT, false))
-		coins.add_child(UIKit.label("Consumable: can be bought again. Coins are also earned by playing.", UIKit.SIZE_SMALL, UIKit.DIM, false))
-		for id in ["merge_coins_500", "merge_coins_1200", "merge_coins_3000", "merge_coins_7000", "merge_coins_15000"]:
-			_product_row(coins, id, "coin")
-		# Themes + collections (one-time)
-		var themes := UIKit.card(_page)
-		themes.add_child(UIKit.label("Themes & Collections", 20, Design.TEXT, false))
-		themes.add_child(UIKit.label("One-time purchases. Cosmetic only: no gameplay advantage.", UIKit.SIZE_SMALL, UIKit.DIM, false))
-		for id in ["premium_fruit_theme", "premium_drink_theme", "premium_sweet_theme", "premium_animal_theme",
-				"legendary_collection", "golden_collection", "rainbow_collection"]:
-			_product_row(themes, id, "palette")
+	# Coins (consumable)
+	var coins := UIKit.card(_page)
+	coins.add_child(UIKit.label("Merge Coins", 20, Design.TEXT, false))
+	coins.add_child(UIKit.label("Consumable: can be bought again. Coins are also earned by playing.", UIKit.SIZE_SMALL, UIKit.DIM, false))
+	for id in ["merge_coins_500", "merge_coins_1200", "merge_coins_3000", "merge_coins_7000", "merge_coins_15000"]:
+		_product_row(coins, id, "coin")
+	# Themes + collections (one-time)
+	var themes := UIKit.card(_page)
+	themes.add_child(UIKit.label("Themes & Collections", 20, Design.TEXT, false))
+	themes.add_child(UIKit.label("One-time purchases. Cosmetic only: no gameplay advantage.", UIKit.SIZE_SMALL, UIKit.DIM, false))
+	for id in ["premium_fruit_theme", "premium_drink_theme", "premium_sweet_theme", "premium_animal_theme",
+			"legendary_collection", "golden_collection", "rainbow_collection"]:
+		_product_row(themes, id, "palette")
 	_page.add_child(UIKit.button("Restore Purchases", _user_restore, 52))
 
 ## Store status line: test store, unavailable store, and the last purchase message.
@@ -935,6 +934,13 @@ func _product_row(parent: Control, id: String, icon: String) -> void:
 	var d := UIKit.label(p.description, 12, UIKit.DIM, false)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(d)
+	var g: Dictionary = p.grant
+	var look := {}
+	for c in g.get("cosmetics", []):
+		look[Cosmetics.get_item(c).type] = c
+	var themes: Array = g.get("themes", [g.theme] if g.has("theme") else [])
+	if not themes.is_empty() or not look.is_empty():  # coins and Remove Ads have nothing to show
+		col.add_child(UIKit.button("Preview", _open_preview.bind(p.name, themes, look), 40))
 	row.add_child(col)
 	row.add_child(_buy_button(id))
 	parent.add_child(row)
@@ -1040,6 +1046,24 @@ func _free_rewards_card() -> void:
 	elif left > 0:
 		box.add_child(UIKit.label("Reward ads aren't available right now.", UIKit.SIZE_SMALL, UIKit.DIM, false))
 
+# --- Preview (try before you buy) ---------------------------------------------------------------
+
+## Shows themes (one at a time) or a cosmetic look in a small live scene. Nothing is unlocked.
+func _open_preview(title: String, themes: Array, look := {}) -> void:
+	var box := _open_modal(330)
+	box.add_child(UIKit.title(title))
+	var view := ItemPreview.new(themes[0] if not themes.is_empty() else Themes.DEFAULT, look)
+	box.add_child(view)
+	if themes.size() > 1:
+		var name_l := UIKit.label(Themes.info(themes[0]).name, UIKit.SIZE_BODY, Design.GOLD)
+		box.add_child(name_l)
+		box.add_child(UIKit.button("Next theme", func():
+			view.set_theme_id(themes[(themes.find(view.theme_id) + 1) % themes.size()])
+			name_l.text = Themes.info(view.theme_id).name, 48))
+	elif look.has("orb") or look.has("bg"):  # the other themes bring their own objects and background
+		box.add_child(UIKit.label("Orb skins and backgrounds show in the Classic theme.", UIKit.SIZE_SMALL, UIKit.DIM))
+	box.add_child(UIKit.button("Close", _close_popup, 48, "FlatButton"))
+
 # --- Theme unlock ------------------------------------------------------------------------------
 
 func _theme_unlock_row(box: Control, id: String) -> void:
@@ -1053,10 +1077,9 @@ func _theme_unlock_row(box: Control, id: String) -> void:
 		_rebuild_page(), 52, "GoldButton")
 	coin_b.disabled = Progress.coins < price
 	row.add_child(coin_b)
-	var pid := "premium_%s_theme" % id
-	if MonetizationConfig.store_ids().has(pid):  # not sold on iOS: coins only
-		row.add_child(_buy_button(pid))
+	row.add_child(_buy_button("premium_%s_theme" % id))
 	box.add_child(row)
+	box.add_child(UIKit.button("Preview", _open_preview.bind(Themes.info(id).name, [id]), 48))
 
 # --- Privacy & purchases (Settings) -------------------------------------------------------------
 
