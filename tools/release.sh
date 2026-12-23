@@ -16,6 +16,8 @@ ROOT=$PWD; trap 'git -C "$ROOT" checkout -q project.godot' EXIT  # also drops an
 python3 - "$IOS_APP" "$AND_APP" <<'PY'
 import sys
 p = "project.godot"; s = open(p).read()
+if "[admob]\n" not in s:  # Godot drops the section when it has no saved values
+    s += "\n[admob]\n"
 s = s.replace("[admob]\n", '[admob]\n\ngeneral/ios/app_id="%s"\ngeneral/android/app_id="%s"\n' % (sys.argv[1], sys.argv[2]), 1)
 open(p, "w").write(s)
 PY
