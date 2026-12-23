@@ -302,7 +302,7 @@ func _mode_card(m: Dictionary) -> void:
 		btns.add_child(UIKit.button("Play" if levels == 0 else "Endless", _start_mode.bind(m.id, 0), 56, "LightButton"))
 	if levels > 0:
 		var n := mini(st.level, levels)
-		btns.add_child(UIKit.button(L.t("Level %d ▶") % n, _start_mode.bind(m.id, n), 56, "PrimaryButton"))
+		btns.add_child(UIKit.button(L.t("Level %d ›") % n, _start_mode.bind(m.id, n), 56, "PrimaryButton"))
 	card.add_child(btns)
 
 func _start_mode(id: String, level: int) -> void:
@@ -1010,12 +1010,12 @@ func _free_rewards_card() -> void:
 			show_page(current_page), 52, "GoldButton"))
 		if Monetization.ads.rewarded_available():
 			var mult := int(MonetizationConfig.get_value("daily_bonus_ad_multiplier"))
-			row.add_child(UIKit.button(L.t("AD ▶ Watch to claim %d") % (base * mult), func():
+			row.add_child(UIKit.button(L.t("AD › Watch to claim %d") % (base * mult), func():
 				Monetization.claim_daily_bonus(true, func(_e): _refresh_store_pages()), 52))
 		box.add_child(row)
 	var left := Monetization.powerup_ads_left()
 	if left > 0 and Monetization.ads.rewarded_available():
-		box.add_child(UIKit.button(L.t("AD ▶ +1 power-up (%d left today)") % left, func():
+		box.add_child(UIKit.button(L.t("AD › +1 power-up (%d left today)") % left, func():
 			Monetization.watch_for_powerup(func(_e): _refresh_store_pages()), 50))
 	elif left > 0:
 		box.add_child(UIKit.label("Reward ads aren't available right now.", UIKit.SIZE_SMALL, UIKit.DIM, false))

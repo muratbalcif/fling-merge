@@ -465,7 +465,7 @@ func _icon_row(box: Control) -> HBoxContainer:
 ## Ad offer button: says "ad" in its text and carries an AD tag, never looks like a plain action.
 func _ad_offer(box: Control, text: String, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = L.t("AD ▶  %s") % L.t(text)
+	b.text = L.t("AD ›  %s") % L.t(text)
 	b.theme_type_variation = "GoldButton"
 	b.custom_minimum_size = Vector2(0, 54)
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # long (e.g. Turkish) offers wrap instead of widening the modal
