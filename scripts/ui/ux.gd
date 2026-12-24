@@ -85,9 +85,9 @@ func stagger_in(c: Control) -> void:
 		k.modulate.a = 0.0
 	await get_tree().process_frame  # sizes are known after one layout pass
 	for i in kids.size():
-		var k: Control = kids[i]
-		if not is_instance_valid(k):
+		if not is_instance_valid(kids[i]):  # page left already; test before the typed assignment
 			continue
+		var k: Control = kids[i]
 		k.pivot_offset = k.size / 2.0
 		k.scale = Vector2.ONE * 0.9
 		var d := minf(i * 0.05, 0.4)
@@ -100,9 +100,14 @@ func page_in(c: Control) -> void:
 	if reduced_motion():
 		return
 	c.modulate.a = 0.0
+	await get_tree().process_frame  # the container places c first; before that its position is wrong
+	if not is_instance_valid(c) or not c.is_inside_tree():
+		return
 	var tw := c.create_tween().set_parallel()
 	tw.tween_property(c, "modulate:a", 1.0, 0.22)
 	tw.tween_property(c, "position:y", c.position.y, 0.28).from(c.position.y + 24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if c.get_parent() is Container:  # overlapping transitions must not leave c shifted
+		tw.chain().tween_callback(c.get_parent().queue_sort)
 
 ## Modal exit: shrink + fade, then run cb (e.g. queue_free).
 func pop_out(n: CanvasItem, cb: Callable) -> void:

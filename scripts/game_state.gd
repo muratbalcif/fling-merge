@@ -15,7 +15,7 @@ var save_path := "user://save.cfg"
 # Run selection (set by the menu via start()).
 var mode_id := "classic"
 var challenge_id := ""
-var difficulty := Difficulty.DEFAULT
+var difficulty := Difficulty.DEFAULT  # of the current run; Adventure levels bring their own
 var score_mult := 1.0
 
 # Current run.
@@ -43,6 +43,7 @@ var haptics := true
 var theme_id := Themes.DEFAULT  # selected merge-object theme (visual only)
 var reduced_motion := false
 var language := ""  # "" = device language, else "en"/"tr"
+var chosen_difficulty := Difficulty.DEFAULT  # the player's choice, used by every mode without its own
 var onboarding_done := false
 var intro_done := false  # first-launch intro screens (Splash -> Intro -> Menu)
 
@@ -62,6 +63,11 @@ func start(mode: String, challenge := "", diff := Difficulty.DEFAULT) -> void:
 	challenge_id = challenge
 	difficulty = diff
 	score_mult = Difficulty.get_profile(diff).score_mult
+
+func choose_difficulty(id: String) -> void:
+	if Difficulty.PROFILES.has(id) and id != chosen_difficulty:
+		chosen_difficulty = id
+		save_stats()
 
 # Physics tick keeps combo timing in step with the merges that drive it.
 func _physics_process(delta: float) -> void:
@@ -137,6 +143,7 @@ func load_stats() -> void:
 	haptics = true
 	reduced_motion = false
 	language = ""
+	chosen_difficulty = Difficulty.DEFAULT
 	onboarding_done = false
 	intro_done = false
 	var cfg := ConfigFile.new()
@@ -166,6 +173,8 @@ func load_stats() -> void:
 	reduced_motion = cfg.get_value("settings", "reduced_motion", false) == true
 	var lang: Variant = cfg.get_value("settings", "language", "")
 	language = lang if lang in L.LANGS else ""
+	var diff: Variant = cfg.get_value("settings", "difficulty", Difficulty.DEFAULT)
+	chosen_difficulty = diff if typeof(diff) == TYPE_STRING and Difficulty.PROFILES.has(diff) else Difficulty.DEFAULT
 	# Saves from before onboarding existed belong to returning players: don't show it to them.
 	onboarding_done = cfg.get_value("settings", "onboarding_done", games_played > 0) == true
 	intro_done = cfg.get_value("settings", "intro_done", games_played > 0) == true
@@ -191,6 +200,7 @@ func save_stats() -> bool:
 	cfg.set_value("settings", "theme", theme_id)
 	cfg.set_value("settings", "reduced_motion", reduced_motion)
 	cfg.set_value("settings", "language", language)
+	cfg.set_value("settings", "difficulty", chosen_difficulty)
 	cfg.set_value("settings", "onboarding_done", onboarding_done)
 	cfg.set_value("settings", "intro_done", intro_done)
 	for id in mode_stats:

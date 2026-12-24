@@ -2,8 +2,6 @@
 ## bar. Everything is a DrawButton (themed Button + drawn content), sized by containers.
 class_name HomeWidgets
 
-## Colored nav icons (home reference style).
-const NAV_COLORS := {"mission": Color("#FFB347"), "trophy": Color("#FFD23F"), "gift": Color("#FF9EC4"), "palette": Color("#C7B5FF"), "settings": Color("#B9AEE8")}
 const CARD_COLORS := {"campaign": Color("#FF9A3C"), "modes": Color("#22C3A6"), "themes": Color("#4D8BFF")}
 
 ## Press feedback for any button: quick squash on down, springy release.
@@ -131,7 +129,7 @@ static func _card_art(ci: Control, id: String, r: Rect2, tint: Color) -> void:
 				var p := c + Vector2((i % 2 - 0.5) * s * 0.55, (i / 2 - 0.5) * s * 0.5)
 				draw_object(ci, p, s * 0.19, 4, themes[i])
 
-## Bottom navigation item: icon, short caption, optional badge, active underline.
+## Bottom navigation item: painted icon (assets/ui/home/icon_*), caption, optional badge, active tile.
 static func nav_item(icon_name: String, caption: String, active: bool, badge: int, dot: bool, cb: Callable) -> DrawButton:
 	var b := DrawButton.new()
 	b.theme_type_variation = "FlatButton"
@@ -141,23 +139,19 @@ static func nav_item(icon_name: String, caption: String, active: bool, badge: in
 	b.painter = func(ci: Control, sz: Vector2):
 		var col := Design.TEXT if active else Design.TEXT_DIM
 		var ic := Vector2(sz.x / 2, sz.y * 0.38)
-		if active:  # golden-pink highlight tile
-			var hl := Design.flat(Color("#5A3E8E"), Design.R_MD)
+		if active:  # golden highlight tile
+			var hl := Design.flat(Color("#5B459F"), Design.R_MD)
 			hl.set_border_width_all(2)
-			hl.border_color = Color("#F2B66B")
+			hl.border_color = Color("#FFC95E")
 			ci.draw_style_box(hl, Rect2(Vector2(2, 0), sz - Vector2(4, 0)))
-		Icons.draw(ci, icon_name, ic + Vector2(0, 2), 26, Color(0, 0, 0, 0.25))
-		Icons.draw(ci, icon_name, ic, 26, NAV_COLORS.get(icon_name, col))
+		HomeStyle.art(ci, "icon_" + icon_name, ic, 31)
 		var cap := L.t(caption)
-		var fs := 12
-		while fs > 9 and Design.bold_font().get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > sz.x - 4:
+		var fs := 11
+		while fs > 9 and Design.bold_font().get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > sz.x - (14 if active else 6):
 			fs -= 1
 		ci.draw_string(Design.bold_font(), Vector2(0, sz.y * 0.86), cap, HORIZONTAL_ALIGNMENT_CENTER, sz.x, fs, col)
 		if badge > 0:
-			var bc := ic + Vector2(16, -13)
-			ci.draw_circle(bc, 10, Color.WHITE)
-			ci.draw_circle(bc, 9, HomeStyle.PINK)
-			ci.draw_string(Design.bold_font(), bc + Vector2(-9, 4), str(badge), HORIZONTAL_ALIGNMENT_CENTER, 18, 11, Design.TEXT)
+			HomeStyle.badge(ci, ic + Vector2(18, -12), badge)
 		elif dot:
 			ci.draw_circle(ic + Vector2(13, -10), 5, Design.GOLD)
 	b.pressed.connect(cb)

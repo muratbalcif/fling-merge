@@ -7,7 +7,7 @@ extends SceneTree
 const SUITES := ["res://tests/test_phase1.gd", "res://tests/test_phase2.gd", "res://tests/test_phase3.gd",
 		"res://tests/test_phase4.gd", "res://tests/test_phase5.gd",
 		"res://tests/test_monetization.gd", "res://tests/test_intro.gd", "res://tests/test_modes.gd",
-		"res://tests/test_home.gd", "res://tests/test_profile.gd", "res://tests/test_i18n.gd", "res://tests/test_powerups_all.gd", "res://tests/test_notifications.gd"]
+		"res://tests/test_home.gd", "res://tests/test_profile.gd", "res://tests/test_i18n.gd", "res://tests/test_powerups_all.gd", "res://tests/test_notifications.gd", "res://tests/test_settings.gd", "res://tests/test_collection.gd", "res://tests/test_map.gd", "res://tests/test_difficulty.gd"]
 var test_save_path := "user://test_save_%d.cfg" % OS.get_process_id()
 var test_progress_path := "user://test_progress_%d.cfg" % OS.get_process_id()
 var test_shop_path := "user://test_shop_%d.cfg" % OS.get_process_id()

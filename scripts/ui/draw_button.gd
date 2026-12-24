@@ -7,6 +7,8 @@ var painter: Callable  # func(canvas: Control, size: Vector2)
 var _canvas := Control.new()
 
 func _ready() -> void:
+	if text == "" and accessibility_name == "":
+		accessibility_name = L.t(tooltip_text)  # drawn buttons have no text for screen readers
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_canvas)

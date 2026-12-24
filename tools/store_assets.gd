@@ -7,24 +7,40 @@
 extends Node
 
 const BASE_H := 844.0  # the game's design height (project viewport 390x844, stretch expand)
-## [file, page or scene, caption, subcaption]
+## [file, page or scene, background top, background bottom, two mascots peeking from behind the phone]
 const SHOTS := [
-	["01_gameplay", "game", "Fling. Merge. Grow!", "Aim, launch and watch fruit combine"],
-	["02_modes", "modes", "7 Ways to Play", "Fruit Rain, Merge Board, Conveyor & more"],
-	["03_adventure", "campaign", "100 Adventure Levels", "Earn up to 3 stars on every level"],
-	["04_board", "board", "Merge Board Puzzles", "Drag, match and chain big combos"],
-	["05_themes", "themes", "Cute Themes to Collect", "Fruit, drinks, sweets and animals"],
-	["06_profile", "profile", "Level Up Your Profile", "XP, awards, avatars and titles"],
+	["01_gameplay", "game", "#FF6FA8", "#7A1E8E", ["strawberry", "orange"]],
+	["02_adventure", "campaign", "#4DA0FF", "#4A2BB8", ["banana", "grapes"]],
+	["03_modes", "modes", "#A56BFF", "#3A1C9C", ["pineapple", "apple"]],
+	["04_collection", "collection", "#FF8A6B", "#A02468", ["grapes", "strawberry"]],
+	["05_board", "board", "#35C9A0", "#14507E", ["orange", "pineapple"]],
+	["06_themes", "themes", "#FFB03E", "#C23A6E", ["apple", "banana"]],
+	["07_awards", "achievements", "#8C7BFF", "#2E1C8C", ["strawberry", "pineapple"]],
+	["08_home", "home", "#F56FB8", "#4B2BB0", ["banana", "orange"]],
 ]
-## Turkish captions, same order as SHOTS (pass "tr" as the 4th arg).
-const SHOTS_TR := [
-	["Fırlat. Birleştir. Büyüt!", "Nişan al, fırlat, meyveleri birleştir"],
-	["7 Farklı Oyun Modu", "Meyve Yağmuru, Birleştirme Tahtası ve fazlası"],
-	["100 Macera Bölümü", "Her bölümde 3 yıldız topla"],
-	["Birleştirme Bulmacaları", "Sürükle, eşleştir, dev kombolar yap"],
-	["Sevimli Temalar", "Meyveler, içecekler, tatlılar ve hayvanlar"],
-	["Profilini Geliştir", "XP, ödüller, avatarlar ve unvanlar"],
-]
+## Captions, same order as SHOTS.
+const CAPTIONS := {
+	"en": [
+		["Fling. Merge. Grow!", "Aim, launch and watch fruit combine"],
+		["100 Adventure Levels", "Five worlds, 3 stars on every level"],
+		["7 Ways to Play", "Pick a mode, pick your difficulty"],
+		["Discover Them All", "35 cute characters to collect"],
+		["Merge Board Puzzles", "Drag, match and fill the board"],
+		["Change the Theme", "Fruit, drinks, sweets and animals"],
+		["Earn Every Award", "Level up as you play"],
+		["Merge and Relax", "Daily missions and rewards"],
+	],
+	"tr": [
+		["Fırlat. Birleştir. Büyüt!", "Nişan al, fırlat, meyveleri birleştir"],
+		["100 Macera Bölümü", "Beş dünya, her bölümde 3 yıldız"],
+		["7 Farklı Oyun Modu", "Modunu ve zorluğunu seç"],
+		["Hepsini Keşfet", "Toplanacak 35 sevimli karakter"],
+		["Birleştirme Tahtası", "Sürükle, eşleştir, tahtayı doldur"],
+		["Temanı Değiştir", "Meyveler, içecekler, tatlılar, hayvanlar"],
+		["Bütün Ödülleri Kazan", "Oynadıkça seviye atla"],
+		["Birleştir ve Rahatla", "Günlük görevler ve ödüller"],
+	],
+}
 const TAGLINE := {"en": "Fling it. Merge it. Collect them all!", "tr": "Fırlat, birleştir, hepsini topla!"}
 ## [folder, width, height]
 const SETS := [["appstore_6.9in", 1290, 2796], ["googleplay_phone", 1080, 1920]]
@@ -52,9 +68,8 @@ func _ready() -> void:
 		DirAccess.make_dir_recursive_absolute(dir)
 		for i in SHOTS.size():
 			var shot: Array = SHOTS[i]
-			var cap: Array = SHOTS_TR[i] if lang == "tr" else [shot[2], shot[3]]
 			var raw := await _raw_screen(shot[1], s[1], s[2])
-			var img := await _marketing(raw, cap[0], cap[1], s[1], s[2])
+			var img := await _marketing(raw, CAPTIONS[lang][i], shot, s[1], s[2])
 			img.convert(Image.FORMAT_RGB8)  # stores reject alpha in screenshots
 			img.save_png(dir.path_join(shot[0] + ".png"))
 			print("ok ", s[0], " ", shot[0])
@@ -65,13 +80,16 @@ func _ready() -> void:
 func _demo_state() -> void:
 	var gs = get_tree().root.get_node("GameState")
 	var pr = get_tree().root.get_node("Progress")
-	gs.save_path = "user://store_demo_save.cfg"
-	pr.save_path = "user://store_demo_progress.cfg"
+	gs.save_path = "user://store_demo_save_%d.cfg" % OS.get_process_id()  # sets render in parallel
+	pr.save_path = "user://store_demo_progress_%d.cfg" % OS.get_process_id()
+	var nm = get_tree().root.get_node("NotificationManager")
+	nm.settings_path = "user://store_demo_notify_%d.cfg" % OS.get_process_id()
+	nm.prompt_shown = true  # no permission question over the shots
 	gs.games_played = 86
 	gs.total_merges = 2140
 	gs.total_score = 48200
 	gs.bests.classic = 1840
-	gs.bests.time_attack = 1210
+	gs.bests.merge({"time_attack": 1210, "relax": 1520, "fruit_rain": 2130, "conveyor": 980, "board": 640, "target_hunt": 410}, true)
 	gs.intro_done = true
 	gs.onboarding_done = true
 	gs.reduced_motion = true  # final values in shots (no count-up or fill animations mid-way)
@@ -106,6 +124,7 @@ func _viewport(w: int, h: int, logical := Vector2i.ZERO) -> SubViewport:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(w, h)
 	vp.transparent_bg = false
+	vp.msaa_2d = Viewport.MSAA_4X
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	if logical != Vector2i.ZERO:
 		vp.size_2d_override = logical
@@ -148,19 +167,53 @@ func _raw_screen(what: String, w: int, h: int) -> Image:
 			gs.score_changed.emit(gs.score)
 			for i in 150:  # let the pile settle
 				await get_tree().physics_frame
+			var sling = main.slingshot
+			sling.dragging = true  # caught mid-aim, with the flight preview
+			sling.pull = Vector2(-20, 74).limit_length(sling.MAX_PULL)
+			sling.orb.global_position = sling.to_global(sling._anchor + sling.pull)
+			sling._update_visuals()
 		"board":
 			gs.start("board", "", "normal")
 			gs.mode_id = "board"
 			var board = load("res://scenes/Board.tscn").instantiate()
 			vp.add_child(board)
+			_play_board(board)
 		_:
 			gs.return_page = what
 			var menu: Control = load("res://scenes/Menu.tscn").instantiate()
 			menu.theme = Design.theme()  # the app theme lives on the main window, not on SubViewports
 			vp.add_child(menu)
+			if what == "themes":  # past Classic, to the illustrated themes
+				for i in 10:
+					await get_tree().process_frame
+				menu._scroll.scroll_vertical = 498
 	var img := await _grab(vp, 45)
 	get_tree().paused = false
 	return img
+
+## Plays real moves (fixed seed): brings equal fruit together until the board looks busy.
+func _play_board(board) -> void:
+	var m: BoardModel = board.model
+	var before: Array = board.find_children("*", "Label", true, false)
+	m.setup(m.n, 21, 5)
+	for turn in 60:
+		if m.fruit_cells().size() >= 15 and m.score > 200:
+			break
+		var done := false
+		for a in m.fruit_cells():
+			for b in m.fruit_cells():
+				if done or a == b or m.cells[a] != m.cells[b]:
+					continue
+				for to in m.neighbors(b):
+					if not done and m.is_free(to) and board.try_move(a, to):
+						done = true
+		if not done and (m.free_cells().is_empty() or not board.try_move(m.fruit_cells()[0], m.free_cells()[0])):
+			break
+	for l in board.find_children("*", "Label", true, false):
+		if l not in before:
+			l.visible = false  # combo pop-ups of all those moves at once
+	board._refresh()
+	board._grid.queue_redraw()
 
 ## A believable mid-game jar: a few rows of fruit, bigger ones lower down.
 func _pile(main) -> void:
@@ -175,53 +228,73 @@ func _pile(main) -> void:
 
 # --- Marketing frames -----------------------------------------------------------------
 
-func _marketing(raw: Image, title: String, sub: String, w: int, h: int) -> Image:
+func _marketing(raw: Image, cap: Array, shot: Array, w: int, h: int) -> Image:
 	var vp := _viewport(w, h)
 	var k := w / 1290.0  # layout scale
 	var bg := Control.new()
 	bg.size = Vector2(w, h)
-	var shot := ImageTexture.create_from_image(raw)
+	var tex := ImageTexture.create_from_image(raw)
+	var heroes: Array = shot[4].map(func(n): return load("res://assets/ui/home/hero_%s.png" % n))
 	bg.draw.connect(func():
-		Design.draw_vgradient(bg, Rect2(Vector2.ZERO, bg.size), Color("#5B2BC4"), Color("#1A0B52"))
+		var top := Color(shot[2])
+		var low := Color(shot[3])
+		Design.draw_vgradient(bg, Rect2(Vector2.ZERO, bg.size), top, low)
 		var c := Vector2(w / 2.0, h * 0.12)
 		for i in 16:  # soft rays behind the caption
 			var a := TAU * i / 16.0
 			var d := Vector2(cos(a), sin(a))
 			var n := d.orthogonal() * 0.12
-			bg.draw_colored_polygon(PackedVector2Array([c, c + (d + n) * h, c + (d - n) * h]), Color(1, 1, 1, 0.04 if i % 2 else 0.015))
+			bg.draw_colored_polygon(PackedVector2Array([c, c + (d + n) * h, c + (d - n) * h]), Color(1, 1, 1, 0.09 if i % 2 else 0.03))
+		for q: Vector3 in [Vector3(0.05, 0.035, 26), Vector3(0.95, 0.045, 32), Vector3(0.045, 0.145, 20), Vector3(0.955, 0.15, 22),
+				Vector3(0.05, 0.6, 24), Vector3(0.95, 0.3, 26), Vector3(0.955, 0.9, 22), Vector3(0.045, 0.93, 26)]:
+			_sparkle(bg, Vector2(q.x * w, q.y * h), q.z * k)
 		var f := Design.bold_font()
-		var fs := int(96 * k)
-		bg.draw_string_outline(f, Vector2(0, h * 0.085 + 10 * k), title, HORIZONTAL_ALIGNMENT_CENTER, w, fs, int(26 * k), Design.OUTLINE)
-		bg.draw_string(f, Vector2(0, h * 0.085), title, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Design.TEXT)
-		bg.draw_string(f, Vector2(0, h * 0.085 + 92 * k), sub, HORIZONTAL_ALIGNMENT_CENTER, w, int(46 * k), Design.GOLD)
-		# phone: screenshot with a rounded dark bezel, tilted a touch for energy
-		var sh := h * 0.80
+		var fs := int(108 * k)
+		while f.get_string_size(cap[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w * 0.9:
+			fs -= 2
+		var y := h * 0.078
+		var ink := low.darkened(0.45)
+		bg.draw_string_outline(f, Vector2(0, y + 9 * k), cap[0], HORIZONTAL_ALIGNMENT_CENTER, w, fs, int(30 * k), ink)
+		bg.draw_string_outline(f, Vector2(0, y), cap[0], HORIZONTAL_ALIGNMENT_CENTER, w, fs, int(24 * k), ink)
+		bg.draw_string(f, Vector2(0, y), cap[0], HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color.WHITE)
+		var ss := int(52 * k)
+		while f.get_string_size(cap[1], HORIZONTAL_ALIGNMENT_LEFT, -1, ss).x > w * 0.9:
+			ss -= 1
+		var sy := y + 100 * k
+		bg.draw_string_outline(f, Vector2(0, sy), cap[1], HORIZONTAL_ALIGNMENT_CENTER, w, ss, int(14 * k), ink)
+		bg.draw_string(f, Vector2(0, sy), cap[1], HORIZONTAL_ALIGNMENT_CENTER, w, ss, Color("#FFE27A"))
+		var sh := h * 0.82
 		var sw := sh * float(raw.get_width()) / raw.get_height()
-		var pos := Vector2((w - sw) / 2.0, h * 0.165)
-		var bez := 22.0 * k
-		var outer := Rect2(pos - Vector2(bez, bez), Vector2(sw, sh) + Vector2(bez, bez) * 2)
-		bg.draw_style_box(Design.flat(Color(0, 0, 0, 0.35), int(90 * k)), Rect2(outer.position + Vector2(0, 26 * k), outer.size))
-		bg.draw_style_box(Design.flat(Color("#120838"), int(90 * k)), outer)
-		var sb := StyleBoxTexture.new()
-		sb.texture = shot
-		bg.draw_texture_rect(shot, Rect2(pos, Vector2(sw, sh)), false)
-		# rounded screen corners: paint the bezel color over the corners
-		_round_corners(bg, Rect2(pos, Vector2(sw, sh)), 70.0 * k, Color("#120838"))
-	)
+		var pos := Vector2((w - sw) / 2.0, h * 0.15)
+		# mascots lean out from behind the phone, so they never cover the game
+		for i in 2:
+			var side := -1.0 if i == 0 else 1.0
+			var hs := 330.0 * k
+			bg.draw_set_transform(Vector2(w / 2.0 + side * (sw / 2.0 + 30 * k), h * (0.77 if i == 0 else 0.44)), side * 0.3)
+			var t: Texture2D = heroes[i]
+			var sz := Vector2(hs, hs * t.get_height() / t.get_width())
+			bg.draw_texture_rect(t, Rect2(-sz / 2, sz), false)
+		bg.draw_set_transform(Vector2.ZERO)
+		var screen := Rect2(pos, Vector2(sw, sh))
+		var bez := 20.0 * k
+		_rounded(bg, Rect2(screen.position + Vector2(0, 26 * k), screen.size).grow(bez + 6 * k), 98 * k, Color(0, 0, 0, 0.3))
+		_rounded(bg, screen.grow(bez + 5 * k), 97 * k, Color("#D9CCFF"))
+		_rounded(bg, screen.grow(bez), 92 * k, Color("#120838"))
+		_rounded(bg, screen, 72 * k, Color.WHITE, tex))
 	vp.add_child(bg)
-	return await _grab(vp, 3)
+	return await _grab(vp, 4)
 
-func _round_corners(ci: CanvasItem, r: Rect2, rad: float, col: Color) -> void:
-	for corner in 4:
-		var cx := r.position.x + (rad if corner % 2 == 0 else r.size.x - rad)
-		var cy := r.position.y + (rad if corner < 2 else r.size.y - rad)
-		var sx := -1.0 if corner % 2 == 0 else 1.0
-		var sy := -1.0 if corner < 2 else 1.0
-		var pts := PackedVector2Array([Vector2(cx + sx * rad, cy + sy * rad)])
-		for i in 13:
-			var a := i / 12.0 * PI / 2
-			pts.append(Vector2(cx + sx * cos(a) * rad, cy + sy * sin(a) * rad))
-		ci.draw_colored_polygon(pts, col)
+## Smooth rounded rectangle, optionally filled with a picture.
+func _rounded(ci: CanvasItem, r: Rect2, rad: float, col: Color, tex: Texture2D = null) -> void:
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for q in 4:
+		var o := Vector2(r.end.x - rad if q in [0, 3] else r.position.x + rad, r.end.y - rad if q < 2 else r.position.y + rad)
+		for i in 33:
+			var p := o + Vector2.from_angle(PI / 2 * (q + i / 32.0)) * rad
+			pts.append(p)
+			uvs.append((p - r.position) / r.size)
+	ci.draw_colored_polygon(pts, col, uvs, tex)
 
 # --- Icon and feature graphic -----------------------------------------------------------
 
@@ -269,56 +342,35 @@ func _icons() -> void:
 		img.save_png(out.path_join(spec[0]))
 		print("ok ", spec[0])
 
-## The menu logo's look (candy letters, 3D extrusion, outline), drawn at one size.
-func _logo_text(ci: CanvasItem, word: String, y: float, fs: int, candy: bool) -> void:
-	var f := Design.bold_font()
-	var cols := [Color("#FF5D8F"), Color("#FF9A3C"), Color("#FFD23F"), Color("#3EE6C1"), Color("#4DA8FF")]
-	var total := 0.0
-	for ch in word:
-		total += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 3
-	var x := (1024 - total) / 2.0
-	for i in word.length():
-		var col: Color = cols[i % cols.size()] if candy else Color("#FFF1D6")
-		var p := Vector2(x, y)
-		var ch := word[i]
-		ci.draw_string_outline(f, p + Vector2(0, 14), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 22, Color(0, 0, 0, 0.35))
-		for d in range(9, 0, -1):
-			ci.draw_string_outline(f, p + Vector2(0, d), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 18, Design.OUTLINE)
-			ci.draw_string(f, p + Vector2(0, d), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.darkened(0.55))
-		ci.draw_string_outline(f, p, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 16, Color("#2A1366"))
-		ci.draw_string(f, p, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.darkened(0.12))
-		ci.draw_string(f, p + Vector2(0, -3), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.08))
-		ci.draw_string(f, p + Vector2(-1, -6), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.22))
-		x += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 3
-
+## Home scenery with the real logo sign and mascots.
 func _feature_graphic() -> void:
 	var vp := _viewport(1024, 500)
 	var c := Control.new()
 	c.size = Vector2(1024, 500)
+	var arts := {}
+	for n in ["scene", "logo", "hero_strawberry", "hero_orange", "hero_banana", "hero_grapes", "hero_pineapple", "hero_apple"]:
+		arts[n] = load("res://assets/ui/home/%s.png" % n)
 	c.draw.connect(func():
-		Design.draw_vgradient(c, Rect2(0, 0, 1024, 500), Color("#5B2BC4"), Color("#1A0B52"))
-		var ctr := Vector2(512, 250)
-		for i in 18:
-			var a := TAU * i / 18.0
-			var d := Vector2(cos(a), sin(a))
-			var n := d.orthogonal() * 0.1
-			c.draw_colored_polygon(PackedVector2Array([ctr, ctr + (d + n) * 1100, ctr + (d - n) * 1100]), Color(1, 1, 1, 0.05 if i % 2 else 0.015))
-		var fruits := [["fruit_1", Vector2(70, 300), 150], ["fruit_3", Vector2(150, 70), 140], ["fruit_6", Vector2(800, 60), 160],
-				["fruit_4", Vector2(860, 290), 150], ["sweet_4", Vector2(20, 120), 110], ["animal_4", Vector2(900, 190), 100]]
-		for fr in fruits:
-			c.draw_texture_rect(_art(fr[0]), Rect2(fr[1], Vector2(fr[2], fr[2])), false)
-		_logo_text(c, "FLING", 150.0, 88, true)
-		_logo_text(c, "MERGE", 262.0, 104, false))
+		var sc: Texture2D = arts.scene
+		var sh := 1024.0 * sc.get_height() / sc.get_width()
+		c.draw_texture_rect(sc, Rect2(0, -sh * 0.32, 1024, sh), false)
+		for q in [["hero_orange", 135, 175, 170, -0.1], ["hero_pineapple", 120, 375, 175, 0.08], ["hero_banana", 885, 165, 175, 0.1],
+				["hero_grapes", 905, 370, 175, -0.06], ["hero_strawberry", 512, 82, 170, 0.0], ["logo", 512, 285, 470, 0.0]]:
+			var t: Texture2D = arts[q[0]]
+			var sz := Vector2(q[3], q[3] * float(t.get_height()) / t.get_width())
+			c.draw_set_transform(Vector2(q[1], q[2]), q[4])
+			c.draw_texture_rect(t, Rect2(-sz / 2, sz), false)
+		c.draw_set_transform(Vector2.ZERO))
 	vp.add_child(c)
 	var tag := Label.new()
 	tag.text = TAGLINE[lang]
 	tag.add_theme_font_override("font", Design.bold_font())
-	tag.add_theme_font_size_override("font_size", 30)
+	tag.add_theme_font_size_override("font_size", 34)
 	tag.add_theme_color_override("font_color", Design.GOLD)
 	tag.add_theme_color_override("font_outline_color", Design.OUTLINE)
 	tag.add_theme_constant_override("outline_size", 10)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.position = Vector2(0, 400)
+	tag.position = Vector2(0, 440)
 	tag.size = Vector2(1024, 50)
 	vp.add_child(tag)
 	var img := await _grab(vp, 6)

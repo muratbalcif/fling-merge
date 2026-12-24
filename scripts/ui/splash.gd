@@ -24,6 +24,11 @@ static func art_theme() -> String:
 	return "fruit" if GameState.theme_id == "classic" or not Themes.is_valid(GameState.theme_id) else GameState.theme_id
 
 func _ready() -> void:
+	const BOT := "res://bot/phone_bot.gd"  # debug builds only; release exports leave res://bot out
+	if OS.is_debug_build() and ResourceLoader.exists(BOT) and load(BOT).enabled():
+		_leaving = true
+		get_tree().root.add_child.call_deferred(load(BOT).new())
+		return
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Design.theme()
 	add_child(MenuBackground.new())
@@ -82,6 +87,4 @@ func _draw_art() -> void:
 		var lvl: int = d.lvl
 		var size_r := r * (0.8 + 0.08 * lvl)
 		var at := Vector2(w * d.x, _art.size.y - size_r - 6 + d.y)
-		_art.draw_set_transform(at, d.rot)
-		Orb.draw_orb(_art, Vector2.ZERO, size_r, lvl, "", th)
-	_art.draw_set_transform(Vector2.ZERO)
+		Orb.draw_orb(_art, at, size_r, lvl, "", th, d.rot)

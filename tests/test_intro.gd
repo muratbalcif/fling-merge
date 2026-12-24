@@ -90,3 +90,26 @@ func test_corrupt_save_opens() -> void:
 	f.close()
 	gs.load_stats()
 	check(gs.intro_done == false and Splash.next_scene() != "", "corrupt save broke routing")
+
+## The page transition used to leave the content on top of Skip/Back, which then got no touches.
+func test_skip_is_touchable_after_transition() -> void:
+	var it: Intro = await _scene("res://scenes/Intro.tscn")
+	it.next()  # quick taps: transitions overlap
+	await wait_frames(3)
+	it.next()
+	await tree.create_timer(0.5).timeout
+	var top: Control = it._back.get_parent()
+	check(it._content.position.y >= top.position.y + top.size.y, "content covers the top buttons")
+	it._done = true  # keep the test runner's scene
+	for b: Button in top.find_children("*", "Button", true, false):
+		var hit := [false]
+		b.pressed.connect(func(): hit[0] = true)
+		for down in [true, false]:
+			var e := InputEventScreenTouch.new()
+			e.position = tree.root.get_final_transform() * b.get_global_rect().get_center()
+			e.pressed = down
+			Input.parse_input_event(e)
+			await wait_frames(2)
+		check(hit[0], "no touch reaches '%s'" % b.text)
+	it.free()
+	await new_game()

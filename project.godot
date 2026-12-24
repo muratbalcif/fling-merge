@@ -37,7 +37,7 @@ window/handheld/orientation=1
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/fling_android/plugin.cfg", "res://addons/NotificationSchedulerPlugin/plugin.cfg")
+enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/fling_android/plugin.cfg", "res://addons/NotificationSchedulerPlugin/plugin.cfg", "res://addons/phone_bot/plugin.cfg")
 
 [input_devices]
 

@@ -126,9 +126,11 @@ func _draw_visual() -> void:
 ## Look: soft drop shadow, darker rim, layered body shading lit from the top-left,
 ## glossy highlight, rim light, and the level number (so levels never rely on color alone).
 ## Higher levels get a halo; level 7 a crown and sparkles.
-static func draw_orb(ci: CanvasItem, at: Vector2, r: float, lvl: int, k: String, theme := Themes.DEFAULT) -> void:
+## Resets the canvas transform, so pass the place and tilt as at/rot. rot tilts only a theme's
+## picture: shadow, shading and number stay upright.
+static func draw_orb(ci: CanvasItem, at: Vector2, r: float, lvl: int, k: String, theme := Themes.DEFAULT, rot := 0.0) -> void:
 	if theme != Themes.DEFAULT and k != "bomb" and Themes.texture(theme, lvl):
-		_draw_object(ci, at, r, lvl, k, theme)
+		_draw_object(ci, at, r, lvl, k, theme, rot)
 		return
 	var color: Color = Cosmetics.orb_color(OrbData.get_level(lvl).color)
 	match k:
@@ -189,17 +191,18 @@ static func draw_orb(ci: CanvasItem, at: Vector2, r: float, lvl: int, k: String,
 
 ## Themed object: sprite with soft shadow, a halo for high levels, the special's marker, and a
 ## small level badge (levels never rely on the picture alone).
-static func _draw_object(ci: CanvasItem, at: Vector2, r: float, lvl: int, k: String, theme: String) -> void:
+static func _draw_object(ci: CanvasItem, at: Vector2, r: float, lvl: int, k: String, theme: String, rot: float) -> void:
 	var def := Themes.object(theme, lvl)
 	var color: Color = def.color
 	if lvl >= 5:
 		ci.draw_circle(at, r * (1.12 + 0.04 * (lvl - 5)), Color(color, 0.2))
 	ci.draw_set_transform(at + Vector2(0, r * 0.88), 0, Vector2(1, 0.3))
 	ci.draw_circle(Vector2.ZERO, r * 0.8, Color(0, 0, 0, 0.22))
-	ci.draw_set_transform(Vector2.ZERO)
 	var s: float = r * 2.0 * def.scale
 	var tint := Color(0.75, 0.75, 0.8) if k == "heavy" else Color.WHITE
-	ci.draw_texture_rect(Themes.texture(theme, lvl), Rect2(at - Vector2(s, s) / 2.0, Vector2(s, s)), false, tint)
+	ci.draw_set_transform(at, rot)
+	ci.draw_texture_rect(Themes.texture(theme, lvl), Rect2(-Vector2(s, s) / 2.0, Vector2(s, s)), false, tint)
+	ci.draw_set_transform(Vector2.ZERO)
 	match k:
 		"rainbow":
 			var cols := [Color("#FF5D8F"), Color("#FF9A3C"), Color("#FFD23F"), Color("#3EE6C1"), Color("#4DA8FF"), Color("#A779FF")]

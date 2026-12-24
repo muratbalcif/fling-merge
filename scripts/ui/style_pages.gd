@@ -59,6 +59,10 @@ static func page_icon(ci: CanvasItem, icon: String, c: Vector2, s: float) -> voi
 			ci.draw_style_box(Design.flat(Color("#6E8BEA"), 4), Rect2(c - Vector2(s, s * 0.8) / 2, Vector2(s, s * 0.8)))
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.45, s * 0.35), c + Vector2(-s * 0.1, -s * 0.05), c + Vector2(s * 0.2, s * 0.35)]), Color("#E8ECFF"))
 			ci.draw_circle(c + Vector2(s * 0.22, -s * 0.18), s * 0.09, Color("#FFE27A"))
+		"gear", "album", "gamepad":
+			HomeStyle.art(ci, "icon_" + icon, c, s)
+		"sound", "globe", "bell_gold", "privacy":
+			HomeStyle.art(ci, "set_" + icon, c, s)
 		"trail":
 			for i in 4:
 				HomeStyle._star4(ci, c + Vector2(-s * 0.3 + i * s * 0.2, s * 0.2 - i * s * 0.13), s * (0.08 + i * 0.05), Color("#FFE27A"))

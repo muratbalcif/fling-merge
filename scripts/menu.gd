@@ -6,22 +6,27 @@ const GAME_SCENE := "res://scenes/Main.tscn"
 const PAGES := ["home", "campaign", "modes", "challenges", "missions", "achievements", "rewards",
 		"cosmetics", "profile", "settings", "themes", "collection", "free_rewards", "remove_ads"]
 
-var _difficulty := GameState.difficulty
 var _safe := MarginContainer.new()
 var _scroll := ScrollContainer.new()
 var _page := VBoxContainer.new()
 var _nav := PanelContainer.new()  # BottomToolbar: outside the scroll so it stays put
 var _top := PanelContainer.new()  # TopToolbar: fixed, receives the page's "toolbar" row
-var _fade := Control.new()        # Adventure-only soft transition under the TopToolbar
+# Adventure only: fixed panel and world cards, map fade, play button dock, sky behind the bars
+var _sub := VBoxContainer.new()
+var _fade := Control.new()
+var _dock := MarginContainer.new()
+var _map_bg := Control.new()
+var _map_head: Texture2D
+static var _map_return := {}  # {world, y, unlocked}: where the map was when a level started
 ## Bottom nav entries: [icon, caption, page]. Shown on home and on these pages.
 const NAV := [["mission", "Missions", "missions"], ["trophy", "Awards", "achievements"],
-		["gift", "Collection", "collection"], ["palette", "Style", "cosmetics"], ["settings", "Settings", "settings"]]
+		["album", "Collection", "collection"], ["shirt", "Style", "cosmetics"], ["gear", "Settings", "settings"]]
 var _popup: Control
 var current_page := ""
 var _menu_bg := MenuBackground.new()
 var _home_bg := HomeBackdrop.new()
 var _ach_group := 0  # selected achievement category tab
-const HOME_BG_PAGES := ["home", "cosmetics", "achievements"]  # pages on the home scenery
+const HOME_BG_PAGES := ["home", "cosmetics", "achievements", "settings", "collection", "modes"]  # pages on the home scenery
 var _campaign_world := -1  # world shown on the campaign page (-1 = the one with the current level)
 # Touch drag-to-scroll: cards and buttons swallow drags, so the menu scrolls itself.
 const DRAG_START := 12.0  # px of movement before a touch becomes a scroll
@@ -36,6 +41,13 @@ func _ready() -> void:
 	add_child(_menu_bg)
 	_home_bg.visible = false
 	add_child(_home_bg)
+	_map_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_map_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_bg.draw.connect(func():
+		if _map_head:
+			MapHud.paint_backdrop(_map_bg, _map_head, _campaign_world, _sub.global_position.y, _sub.get_global_rect().end.y + Design.S_S))
+	_sub.item_rect_changed.connect(_map_bg.queue_redraw)
+	add_child(_map_bg)
 	_safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var insets := UX.safe_insets(get_viewport())
 	for side in ["left", "right"]:
@@ -50,6 +62,8 @@ func _ready() -> void:
 	_top.add_theme_stylebox_override("panel", toolbar_box())
 	_top.custom_minimum_size = Vector2(0, 60)
 	frame.add_child(_top)
+	_sub.add_theme_constant_override("separation", Design.S_XS)
+	frame.add_child(_sub)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var content := Control.new()  # ContentViewport: the only scrolling region
@@ -60,12 +74,15 @@ func _ready() -> void:
 	content.add_child(_scroll)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_fade.custom_minimum_size = Vector2(0, 36)
-	_fade.draw.connect(func():  # toolbar surface melting into the campaign world
-		var c := Design.BG_TOP
-		_fade.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(_fade.size.x, 0), Vector2(_fade.size.x, _fade.size.y), Vector2(0, _fade.size.y)]),
-				PackedColorArray([Color(c, 0.85), Color(c, 0.85), Color(c, 0.0), Color(c, 0.0)])))
+	_fade.offset_left = -Design.S_L
+	_fade.offset_right = Design.S_L
+	_fade.draw.connect(func():  # the violet band melting into the map
+		HomeStyle.vgrad(_fade, Rect2(0, 0, _fade.size.x, 40), MapHud.BAND, Color(MapHud.BAND, 0)))
 	content.add_child(_fade)
+	_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	content.add_child(_dock)
 	_nav.add_theme_stylebox_override("panel", toolbar_box())
 	frame.add_child(_nav)
 	Monetization.store.purchase_result.connect(_on_purchase_result)
@@ -87,7 +104,8 @@ func _input(event: InputEvent) -> void:
 	if is_instance_valid(_popup):
 		return
 	if event is InputEventScreenTouch:
-		if event.pressed and _touch_id == -1 and _scroll.get_global_rect().has_point(event.position):
+		if event.pressed and _touch_id == -1 and _scroll.get_global_rect().has_point(event.position) \
+				and not get_tree().get_nodes_in_group("no_page_drag").any(func(n): return n.get_global_rect().has_point(event.position)):
 			_touch_id = event.index
 			_touch_travel = 0.0
 			_dragging = false
@@ -122,6 +140,8 @@ func _process(delta: float) -> void:
 	_velocity = lerpf(_velocity, 0.0, minf(1.0, 5.0 * delta))
 
 func show_page(page: String, animate := true) -> void:
+	if current_page == "collection":
+		_collection_scroll = _scroll.scroll_vertical
 	current_page = page
 	_close_popup()
 	if is_instance_valid(_page):
@@ -133,14 +153,28 @@ func show_page(page: String, animate := true) -> void:
 	_scroll.add_child(_page)
 	_scroll.scroll_vertical = 0
 	_velocity = 0.0
+	for c in _sub.get_children() + _dock.get_children():
+		c.queue_free()
+	_set_map_layout(page == "campaign")
 	call("_build_" + page)
 	_lift_toolbar()
-	_fade.visible = page == "campaign"
 	_build_nav()
 	if animate:
 		UX.page_in(_page)
 		if page != "home":  # home has its own entrance
 			UX.stagger_in(_page)
+
+## The adventure map runs to the screen edges, under the play button and the home indicator;
+## every other page scrolls between the margins.
+func _set_map_layout(on: bool) -> void:
+	for c: Control in [_sub, _fade, _dock, _map_bg]:
+		c.visible = on
+	(_scroll.get_parent() as Control).clip_contents = not on
+	_scroll.offset_left = -_safe.get_theme_constant("margin_left") if on else 0
+	_scroll.offset_right = _safe.get_theme_constant("margin_right") if on else 0
+	_scroll.offset_bottom = _safe.get_theme_constant("margin_bottom") if on else 0
+	if not on:
+		_map_head = null
 
 ## Shared surface for both fixed toolbars: soft, translucent, rounded, no heavy shadow.
 static func toolbar_box() -> StyleBoxFlat:
@@ -162,9 +196,10 @@ func _lift_toolbar() -> void:
 			bar = c
 			break
 	_top.visible = bar != null
-	_top.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if current_page == "home" else toolbar_box())
+	_top.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if current_page in ["home", "campaign"] else toolbar_box())
 	_home_bg.visible = current_page in HOME_BG_PAGES
-	_menu_bg.visible = not _home_bg.visible
+	_menu_bg.visible = not _home_bg.visible and not _map_bg.visible
+	_home_bg.veil = 0.0 if current_page == "home" else 0.72
 	if bar:
 		_page.remove_child(bar)
 		_top.add_child(bar)
@@ -186,15 +221,17 @@ func _build_home() -> void:
 	var top := HomeStyle.status_bar(show_page.bind("profile"), show_page.bind("remove_ads"), show_page.bind("free_rewards"))
 	top.set_meta("toolbar", true)
 	_page.add_child(top)
-	_page.add_child(_flex(0.4))
-	_page.add_child(Logo.new())
-	_page.add_child(_flex(0.5))
+	var logo := Logo.new()
+	logo.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	logo.size_flags_stretch_ratio = 4.0
+	_page.add_child(logo)
 	# PLAY is the free Classic game (no finish target); stars live in Adventure.
 	var play := HomeStyle.play_button(_start.bind("classic", ""))
 	_page.add_child(play)
 	play.ready.connect(func(): UX.pulse(play, 0.025, 1.8))
 	_page.add_child(HomeStyle.best_pill())
-	_page.add_child(_flex(0.3))
+	_page.add_child(HomeStyle.difficulty_pill(show_page.bind("modes")))
+	_page.add_child(_flex(0.15))
 	var open_modes := GameModeRegistry.MODES.filter(func(m): return GameModeRegistry.is_unlocked(m.id)).size()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", Design.S_S + 2)
@@ -207,7 +244,7 @@ func _build_home() -> void:
 		row.add_child(cards[i])
 		UX.pop_in(cards[i], 0.08 + i * 0.07, 0.85)
 	_page.add_child(row)
-	_page.add_child(_flex(0.4))
+	_page.add_child(_flex(0.5))
 
 ## Spacer that shares the leftover height on tall screens (no dead band above the nav).
 func _flex(ratio: float) -> Control:
@@ -220,7 +257,7 @@ func _flex(ratio: float) -> Control:
 func _build_nav() -> void:
 	for c in _nav.get_children():
 		c.queue_free()
-	_nav.visible = current_page == "home" or NAV.any(func(it): return it[2] == current_page)
+	_nav.visible = current_page in ["home", "modes"] or NAV.any(func(it): return it[2] == current_page)
 	if not _nav.visible:
 		return
 	var row := HBoxContainer.new()
@@ -238,135 +275,82 @@ func _build_nav() -> void:
 # --- Game modes ---------------------------------------------------------------------
 
 func _build_modes() -> void:
-	UIKit.header(_page, "Game Modes", _home)
+	UIKit.header(_page, "Game Modes", _home, "gamepad")
+	_page.add_child(ModesPage.difficulty_picker(_show_difficulty_info))
 	for m in GameModeRegistry.MODES:
-		_mode_card(m)
+		_page.add_child(ModesPage.mode_card(m, _start_mode))
 	_page.add_child(UIKit.button(L.t("Theme: %s  ›") % L.t(Themes.info(GameState.theme_id).name),
 			show_page.bind("themes"), 56))
 	_page.add_child(UIKit.button(L.t("Challenges   %d/%d ✓") % [GameState.challenges_completed.size(),
 			Challenges.LIST.size()], show_page.bind("challenges"), 60, "GoldButton"))
-	_page.add_child(UIKit.label("Difficulty", UIKit.SIZE_SMALL, UIKit.DIM))
-	var drow := HBoxContainer.new()
-	var group := ButtonGroup.new()
-	for id in Difficulty.PROFILES:
-		var t := Button.new()
-		t.text = Difficulty.PROFILES[id].name
-		t.toggle_mode = true
-		t.button_group = group
-		t.button_pressed = id == _difficulty
-		t.theme_type_variation = "PrimaryButton" if id == _difficulty else ""
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.custom_minimum_size = Vector2(0, 52)
-		t.pressed.connect(func():
-			_difficulty = id
-			show_page("modes"))
-		drow.add_child(t)
-	_page.add_child(drow)
 
-## One card per registered mode: art, name, description, progress, lock state, play buttons.
-func _mode_card(m: Dictionary) -> void:
-	var accent := Color(m.color)
-	var card := UIKit.toy_card(_page, accent)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", Design.S_M)
-	row.add_child(ModeArt.new(m.art, accent))
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var name := UIKit.label(m.name, 22, Design.TEXT, false)
-	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(name)
-	var desc := UIKit.label(m.desc, UIKit.SIZE_SMALL, Design.TEXT, false)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(desc)
-	var st := GameState.mode_stat(m.id)
-	var levels := GameModeRegistry.level_count(m.id)
-	var prog := L.t("Best %d") % GameState.bests.get(m.id, st.best)
-	if levels > 0:
-		prog += L.t("  ·  Level %d/%d") % [mini(st.level, levels), levels]
-	var chip := PanelContainer.new()
-	chip.theme_type_variation = "ChipPanel"
-	chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	chip.add_child(UIKit.label(prog, UIKit.SIZE_SMALL, Design.GOLD, false))
-	col.add_child(chip)
-	row.add_child(col)
-	card.add_child(row)
-	if not GameModeRegistry.is_unlocked(m.id):
-		var need := int(m.unlock_games) - GameState.games_played
-		var lock := UIKit.button(L.t("Locked · play 1 more game") if need == 1 else L.t("Locked · play %d more games") % need, func(): pass, 52)
-		lock.disabled = true
-		card.add_child(lock)
-		return
-	var btns := HBoxContainer.new()
-	btns.add_theme_constant_override("separation", Design.S_S)
-	if m.id != "target_hunt":
-		btns.add_child(UIKit.button("Play" if levels == 0 else "Endless", _start_mode.bind(m.id, 0), 56, "LightButton"))
-	if levels > 0:
-		var n := mini(st.level, levels)
-		btns.add_child(UIKit.button(L.t("Level %d ›") % n, _start_mode.bind(m.id, n), 56, "PrimaryButton"))
-	card.add_child(btns)
+func _show_difficulty_info() -> void:
+	var box := _open_modal()
+	box.add_child(UIKit.title("Difficulty"))
+	for id in Difficulty.PROFILES:
+		var d: Dictionary = Difficulty.PROFILES[id]
+		box.add_child(UIKit.label(L.t("%s: points ×%s") % [L.t(d.name), str(d.score_mult)], 17))
+	box.add_child(UIKit.label("It also changes which objects come and how often special ones appear, and the goals of Challenges.", 15, UIKit.DIM))
+	box.add_child(UIKit.label("Adventure, Merge Board and Target Hunt have their own difficulty.", 15, UIKit.GOLD))
+	box.add_child(UIKit.button("Close", _close_popup, 56, "PrimaryButton"))
 
 func _start_mode(id: String, level: int) -> void:
-	GameModes.start(get_tree(), id, level, _difficulty)
+	GameModes.start(get_tree(), id, level, GameState.chosen_difficulty)
 
 # --- Campaign map -----------------------------------------------------------------
 
 func _build_campaign() -> void:
-	UIKit.header(_page, "Adventure", _home)
-	var cur_world := clampi((Progress.unlocked - 1) / Levels.PER_WORLD, 0, Levels.WORLDS.size() - 1)
+	_page.add_child(MapHud.title_bar(_home, _show_map_info))
+	var back := _map_return
+	_map_return = {}
+	var returned: bool = _campaign_world < 0 and not back.is_empty()
 	if _campaign_world < 0:
-		_campaign_world = cur_world
-	# world selector: one small chip per world (art, short name, lock / done badge)
-	var chips := HBoxContainer.new()
-	chips.add_theme_constant_override("separation", 6)
-	for w in Levels.WORLDS.size():
-		chips.add_child(_world_chip(w))
-	_page.add_child(chips)
-	_page.add_child(MapWorld.header_card(_campaign_world))
+		_campaign_world = clampi((Progress.unlocked - 1) / Levels.PER_WORLD, 0, Levels.WORLDS.size() - 1)
+		if returned and back.unlocked == Progress.unlocked:
+			_campaign_world = back.world  # nothing new opened: back to the level just played
+	var w := _campaign_world
+	_map_head = load("res://assets/ui/map/head_%d.png" % w)
+	_map_bg.queue_redraw()
+	_sub.add_child(MapHud.progress_panel(w, _show_map_info))
+	_sub.add_child(MapHud.world_row(w, _pick_world))
 	var mw := MapWorld.new()
-	mw.setup(_campaign_world)
+	mw.setup(w)
 	mw.level_pressed.connect(_show_level_popup)
 	_page.add_child(mw)
-	var current := mw.current_button
-	if current:
-		await get_tree().process_frame  # wait for layout, then center the current level
-		await get_tree().process_frame
-		if is_instance_valid(current) and is_instance_valid(_scroll):
-			var y := current.global_position.y - _page.global_position.y
-			_scroll.scroll_vertical = int(y - _scroll.size.y * 0.45)
+	var next := Progress.unlocked  # the open level without stars; none once everything is beaten
+	if not Progress.is_unlocked(w * Levels.PER_WORLD + 1):
+		_dock.add_child(MapHud.locked_note(w * Levels.PER_WORLD))
+	elif Progress.level_stars(Levels.id_for(next)) == 0:
+		_dock.add_child(MapHud.play_button(next, _start_level.bind(Levels.id_for(next))))
+	await get_tree().process_frame  # the map has its size only after layout
+	await get_tree().process_frame
+	if not is_instance_valid(mw) or mw.is_queued_for_deletion():
+		return
+	var target := int(mw.size.y)  # start of the world, at the bottom (the scroll clamps it)
+	if mw.current_button:
+		target = int(mw.current_button.position.y + MapWorld.NODE / 2 - _scroll.size.y * 0.5)
+	if not (returned and back.world == w):
+		_scroll.scroll_vertical = target
+		return
+	_scroll.scroll_vertical = back.y
+	if back.unlocked != Progress.unlocked and not UX.reduced_motion():  # travel to the new level
+		mw.create_tween().tween_property(_scroll, "scroll_vertical", target, 0.8) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	elif back.unlocked != Progress.unlocked:
+		_scroll.scroll_vertical = target
 
-func _world_chip(w: int) -> DrawButton:
-	var tex_path := "res://assets/ui/worlds/world_%d.png" % w
-	var tex: Texture2D = load(tex_path) if ResourceLoader.exists(tex_path) else null
-	var col: Color = Levels.WORLDS[w].color
-	var open: bool = Progress.is_unlocked(w * Levels.PER_WORLD + 1)
-	var done: bool = Progress.world_progress(w).done >= Levels.PER_WORLD
-	var sel := w == _campaign_world
-	var b := DrawButton.new()
-	b.theme_type_variation = "FlatButton"
-	b.custom_minimum_size = Vector2(0, 78)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.tooltip_text = L.t(Levels.WORLDS[w].name)
-	b.painter = func(ci: Control, sz: Vector2):
-		var sb := Design.flat(Design.SURFACE.lerp(col, 0.4 if sel else 0.12), Design.R_MD)
-		sb.set_border_width_all(2 if sel else 1)
-		sb.border_color = Design.GOLD if sel else Color(1, 1, 1, 0.08)
-		ci.draw_style_box(sb, Rect2(Vector2.ZERO, sz))
-		if tex:
-			ci.draw_texture_rect(tex, Rect2((sz.x - 44) / 2, 6, 44, 44), false, Color.WHITE if open else Color(1, 1, 1, 0.45))
-		var name := L.t(Levels.WORLDS[w].name).get_slice(" ", 0)
-		var fs := 11
-		while fs > 8 and Design.bold_font().get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > sz.x - 6:
-			fs -= 1  # long names (Gökkuşağı) shrink to fit the chip
-		ci.draw_string(Design.bold_font(), Vector2(0, 68), name, HORIZONTAL_ALIGNMENT_CENTER, sz.x, fs, Design.TEXT if open else Design.TEXT_MUTED)
-		if not open:
-			Icons.draw(ci, "lock", Vector2(sz.x - 11, 12), 12, Color(1, 1, 1, 0.7))
-		elif done:
-			ci.draw_circle(Vector2(sz.x - 11, 12), 8, Color("#4DBB5A"))
-			ci.draw_string(Design.bold_font(), Vector2(sz.x - 19, 16), "✓", HORIZONTAL_ALIGNMENT_CENTER, 16, 11, Color.WHITE)
-	b.pressed.connect(func():
+func _pick_world(w: int) -> void:
+	if w != _campaign_world:
 		_campaign_world = w
-		_rebuild_page())
-	return b
+		show_page("campaign")
+
+func _show_map_info() -> void:
+	var box := _open_modal()
+	box.add_child(UIKit.title("How Adventure works"))
+	box.add_child(UIKit.label("Win a level to open the next one.", 17))
+	box.add_child(UIKit.label("The fewer launches you use, the more stars you earn, up to 3 per level.", 17))
+	box.add_child(UIKit.label(L.t("Every %d stars pays %d coins automatically.") % [Progress.STAR_MILESTONE, Progress.STAR_MILESTONE_COINS], 17, UIKit.GOLD))
+	box.add_child(UIKit.button("Close", _close_popup, 56, "PrimaryButton"))
 
 func _show_level_popup(n: int) -> void:
 	var cfg := Levels.get_by_index(n)
@@ -407,6 +391,7 @@ func _close_popup() -> void:
 	_popup = null
 
 func _start_level(id: String) -> void:
+	_map_return = {"world": _campaign_world, "y": _scroll.scroll_vertical, "unlocked": Progress.unlocked}
 	GameState.start("campaign", id, Levels.get_by_id(id).difficulty)
 	get_tree().change_scene_to_file(GAME_SCENE)
 
@@ -600,35 +585,36 @@ func _celebrate_level_up(_level := 0, _reward := {}) -> void:
 # --- Settings ------------------------------------------------------------------------
 
 func _build_settings() -> void:
-	UIKit.header(_page, "Settings", _home)
-	var box := UIKit.card(_page)
-	box.add_child(UIKit.label("Volume", UIKit.SIZE_SMALL, UIKit.DIM, false))
-	var slider := HSlider.new()
-	slider.min_value = 0.0
-	slider.max_value = 1.0
-	slider.step = 0.05
-	slider.value = GameState.volume
-	slider.custom_minimum_size = Vector2(0, 40)
-	slider.drag_ended.connect(func(_c): Audio.set_volume(slider.value))
-	box.add_child(slider)
-	_toggle(box, "Sound", not GameState.muted, func(v): Audio.set_muted(not v))
-	_toggle(box, "Vibration", GameState.haptics, func(v):
+	UIKit.header(_page, "Settings", _home, "gear")
+	var av := SettingsPage.section(_page, "sound", "Sound & visuals")
+	SettingsPage.switch_row(av, "sound", "Sound", not GameState.muted, func(v): Audio.set_muted(not v))
+	SettingsPage.switch_row(av, "vibration", "Vibration", GameState.haptics, func(v):
 		GameState.haptics = v
 		GameState.save_stats())
-	_toggle(box, "Reduced motion", GameState.reduced_motion, func(v):
+	SettingsPage.switch_row(av, "motion", "Reduced motion", GameState.reduced_motion, func(v):
 		GameState.reduced_motion = v
 		GameState.save_stats())
-	_language_row(box)
+	SettingsPage.slider_row(av, "sound", "Volume", GameState.volume, func(v):  # heard while dragging, saved once
+		GameState.volume = v
+		Audio.apply_settings(), Audio.set_volume)
+	SettingsPage.language_selector(SettingsPage.section(_page, "globe", "Language", false), GameState.language, func(code):
+		GameState.language = code
+		GameState.save_stats()
+		L.apply(code)
+		_rebuild_page())
 	_notifications_card()
 	_privacy_card()
-	_page.add_child(UIKit.button("Show intro again", func():
+	SettingsPage.action(_page, "replay", "Show intro again", func():
 		GameState.intro_done = false
 		GameState.save_stats()
-		get_tree().change_scene_to_file("res://scenes/Intro.tscn"), 56))
-	_page.add_child(UIKit.button("Replay tutorial", func():
+		get_tree().change_scene_to_file("res://scenes/Intro.tscn"), true)
+	SettingsPage.action(_page, "tutorial", "Replay tutorial", func():
 		GameState.onboarding_done = false
 		GameState.save_stats()
-		_start_level(Levels.id_for(1)), 56))
+		_start_level(Levels.id_for(1)), true)
+	const BOT := "res://bot/phone_bot.gd"  # debug builds only; release exports leave res://bot out
+	if OS.is_debug_build() and ResourceLoader.exists(BOT) and load(BOT).available():
+		_page.add_child(UIKit.button("Bot: play and record", load(BOT).switch.bind(true), 56))
 
 # --- Notifications -------------------------------------------------------------------------
 
@@ -645,76 +631,45 @@ func _show_notification_prompt() -> void:
 		NotificationManager.request_permission(), 56, "PrimaryButton"))
 	box.add_child(UIKit.button("Not Now", _close_popup, 48, "FlatButton"))
 
+var _permission_shown := false  # permission state the open Settings page was built with
+
+## The switches and the time update themselves; only a permission change needs new content.
 func _on_notifications_changed() -> void:
-	if current_page == "settings":
+	if current_page == "settings" and NotificationManager.has_permission() != _permission_shown:
 		_rebuild_page()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
+		_on_notifications_changed()  # back from the system settings
 
 func _notifications_card() -> void:
 	var nm = NotificationManager
-	var box := UIKit.card(_page)
-	box.add_child(UIKit.label("NOTIFICATIONS", UIKit.SIZE_SMALL, UIKit.DIM, false))
+	_permission_shown = nm.has_permission()
+	var box := SettingsPage.section(_page, "bell_gold", "Notifications")
 	if not nm.provider.is_available():
 		box.add_child(UIKit.label("Notifications aren't supported on this device.", UIKit.SIZE_SMALL, UIKit.DIM))
 		return
-	if not nm.has_permission():
-		var row := HBoxContainer.new()
-		var l := UIKit.label("Notification permission not granted", UIKit.SIZE_SMALL, Design.GOLD, false)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		row.add_child(l)
-		var allow := UIKit.button("Allow", nm.request_permission, 44, "PrimaryButton")
-		allow.size_flags_horizontal = Control.SIZE_SHRINK_END
-		allow.custom_minimum_size.x = 120
-		row.add_child(allow)
-		box.add_child(row)
-	_toggle(box, "Enable Notifications", nm.notifications_enabled, func(v): nm.set_enabled(v))
-	if not nm.notifications_enabled:
-		return
-	_toggle(box, "Daily Mission Reminders", nm.daily_mission_enabled, func(v): nm.set_kind_enabled("daily_mission", v))
-	_toggle(box, "Comeback Reminders", nm.comeback_enabled, func(v): nm.set_kind_enabled("comeback", v))
-	_toggle(box, "Collection Reminders", nm.collection_enabled, func(v): nm.set_kind_enabled("collection", v))
-	var time_row := HBoxContainer.new()
-	time_row.add_theme_constant_override("separation", Design.S_S)
-	var tl := UIKit.label("Reminder Time", UIKit.SIZE_BODY, Design.TEXT, false)
-	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	time_row.add_child(tl)
+	if not _permission_shown:
+		box.add_child(UIKit.label("Notifications are turned off for this game in your phone's settings." if nm.permission_denied
+				else "Reminders need your permission. We only ask when you tap the button.", UIKit.SIZE_SMALL, Design.GOLD, false))
+		SettingsPage.action(box, "bell", "Open phone settings" if nm.permission_denied else "Allow", nm.request_permission)
+	var kinds := VBoxContainer.new()  # hidden while reminders are off
+	SettingsPage.switch_row(box, "bell", "Enable Notifications", nm.notifications_enabled, func(v):
+		nm.set_enabled(v)
+		kinds.visible = v)
+	kinds.add_theme_constant_override("separation", 0)
+	kinds.visible = nm.notifications_enabled
+	box.add_child(kinds)
+	for k in [["calendar", "Daily Mission Reminders", nm.daily_mission_enabled, "daily_mission"],
+			["history", "Comeback Reminders", nm.comeback_enabled, "comeback"],
+			["layers", "Collection Reminders", nm.collection_enabled, "collection"]]:
+		SettingsPage.switch_row(kinds, k[0], k[1], k[2], func(v): nm.set_kind_enabled(k[3], v))
 	# half-hour steps between 09:00 and 20:30 (quiet hours are never offered)
-	var step := func(d: int):
-		var m: int = clampi(nm.preferred_hour * 60 + nm.preferred_minute + d * 30, nm.MIN_HOUR * 60, nm.MAX_HOUR * 60 + 30)
-		nm.set_time(m / 60, m % 60)
-	for part in [["−", -1], ["", 0], ["+", 1]]:
-		if part[1] == 0:
-			time_row.add_child(UIKit.label("%02d:%02d" % [nm.preferred_hour, nm.preferred_minute], 22, Design.GOLD, false))
-			continue
-		var b := UIKit.button(part[0], step.bind(part[1]), 44)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_END
-		b.custom_minimum_size.x = 52
-		time_row.add_child(b)
-	box.add_child(time_row)
-
-func _language_row(parent: Control) -> void:
-	parent.add_child(UIKit.label("Language", UIKit.SIZE_SMALL, UIKit.DIM, false))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	for code in L.LANGS:
-		var b := UIKit.button(L.LANG_NAMES[code], func():
-			GameState.language = code
-			GameState.save_stats()
-			L.apply(code)
-			_rebuild_page(), 44)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 17)
-		b.disabled = GameState.language == code
-		row.add_child(b)
-	parent.add_child(row)
-
-func _toggle(parent: Control, text: String, on: bool, cb: Callable) -> void:
-	var t := CheckButton.new()
-	t.text = text
-	t.button_pressed = on
-	t.custom_minimum_size = Vector2(0, Design.TOUCH_MIN)
-	t.toggled.connect(cb)
-	parent.add_child(t)
+	var at := func(d: int) -> int: return nm.preferred_hour * 60 + nm.preferred_minute + d * 30
+	SettingsPage.time_row(kinds, "clock", "Reminder Time",
+			func() -> String: return "%02d:%02d" % [nm.preferred_hour, nm.preferred_minute],
+			func(d: int) -> bool: return at.call(d) >= nm.MIN_HOUR * 60 and at.call(d) <= nm.MAX_HOUR * 60 + 30,
+			func(d: int): nm.set_time(at.call(d) / 60, at.call(d) % 60))
 
 # --- Themes ------------------------------------------------------------------------------
 
@@ -824,77 +779,25 @@ static func theme_preview(id: String) -> Control:
 
 # --- Collection book ------------------------------------------------------------------------
 
+var _collection_scroll := 0  # the album reopens where the player left it
+
 func _build_collection() -> void:
 	Progress.mark_collection_seen()
-	UIKit.header(_page, "Collection", _home)
-	var total := 0
-	for id in Themes.ORDER:
-		total += Progress.theme_progress(id).found
-	var all := Themes.ORDER.size() * OrbData.MAX_LEVEL
-	_page.add_child(UIKit.label(L.t("%d / %d discovered") % [total, all], UIKit.SIZE_BODY, UIKit.GOLD))
-	var bar := ProgressBar.new()
-	bar.max_value = all
-	bar.value = total
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 10)
-	_page.add_child(bar)
-	_page.add_child(UIKit.label("Merge to discover new objects in each theme.", UIKit.SIZE_SMALL, UIKit.DIM))
-	for id in Themes.ORDER:
-		var t := Themes.info(id)
-		var prog := Progress.theme_progress(id)
-		var tc := theme_color(id)
-		var chosen_now: bool = GameState.theme_id == id
-		var box := UIKit.toy_card(_page, tc)
-		# brighter, juicier card than the calm default; the chosen theme glows gold
-		var sb: StyleBoxFlat = Design.card_box(Design.SURFACE.lerp(tc, 0.5), Design.S_M + 2)
-		sb.border_color = Design.GOLD if chosen_now else tc.lightened(0.2)
-		sb.set_border_width_all(3 if chosen_now else 2)
-		sb.shadow_color = Color(Design.GOLD if chosen_now else tc, 0.45)
-		sb.shadow_size = 14 if chosen_now else 8
-		box.get_parent().add_theme_stylebox_override("panel", sb)
-		box.add_child(_theme_scene(id))
-		var head := HBoxContainer.new()
-		var name_l := UIKit.label(t.name, 20, Color(t.accent), false)
-		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		head.add_child(name_l)
-		head.add_child(UIKit.label("%d%%" % prog.percent, UIKit.SIZE_BODY, Design.TEXT if prog.percent < 100 else UIKit.GOLD, false))
-		box.add_child(head)
-		var grid := GridContainer.new()
-		grid.columns = 4
-		grid.add_theme_constant_override("h_separation", Design.S_S)
-		grid.add_theme_constant_override("v_separation", Design.S_S)
-		for l in range(1, OrbData.MAX_LEVEL + 1):
-			grid.add_child(_collection_cell(id, l))
-		box.add_child(grid)
+	UIKit.header(_page, "Collection", _home, "album")
+	var ids := CollectionPage.order()
+	var found := 0
+	for id in ids:
+		found += Progress.theme_progress(id).found
+	CollectionPage.progress_card(_page, found, ids.size() * OrbData.MAX_LEVEL)
+	for id in ids:
+		CollectionPage.category_card(_page, id, Progress.theme_progress(id), Progress.is_discovered)
+	_restore_collection_scroll.call_deferred()
 
-## One book entry: discovered = object + name; locked = dark silhouette + "???". Level shown either way.
-func _collection_cell(id: String, l: int) -> Control:
-	var found := Progress.is_discovered(id, l)
-	var def := Themes.object(id, l)
-	var cell := VBoxContainer.new()
-	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cell.add_theme_constant_override("separation", 0)
-	var pic := Control.new()
-	pic.custom_minimum_size = Vector2(0, 62)
-	pic.draw.connect(func():
-		pic.draw_style_box(Design.flat(Color(0, 0, 0, 0.25), Design.R_MD), Rect2(Vector2.ZERO, pic.size))
-		var at := pic.size / 2.0
-		if found:
-			Orb.draw_orb(pic, at, 21, l, "", id)
-		else:
-			var tex := Themes.texture(id, l)
-			if tex:
-				pic.draw_texture_rect(tex, Rect2(at - Vector2(25, 25), Vector2(50, 50)), false, Color(0, 0, 0, 0.55))
-			else:
-				pic.draw_circle(at, 21, Color(0, 0, 0, 0.45))
-			Icons.draw(pic, "lock", at, 20, Color(1, 1, 1, 0.55)))
-	cell.add_child(pic)
-	var n := UIKit.label(def.name if found else "???", 12, Design.TEXT if found else UIKit.DIM)
-	n.autowrap_mode = TextServer.AUTOWRAP_OFF
-	n.clip_text = true
-	cell.add_child(n)
-	cell.add_child(UIKit.label(L.t("Lv %d") % l, 11, UIKit.DIM))
-	return cell
+func _restore_collection_scroll() -> void:
+	var y := _collection_scroll
+	await get_tree().process_frame  # the page has its height only after layout
+	if current_page == "collection":
+		_scroll.scroll_vertical = y
 
 # --- Shop ------------------------------------------------------------------------------------
 
@@ -1034,23 +937,28 @@ func _open_preview(title: String, theme: String, look := {}) -> void:
 # --- Privacy & purchases (Settings) -------------------------------------------------------------
 
 func _privacy_card() -> void:
-	var box := UIKit.card(_page)
-	box.add_child(UIKit.label("Privacy & ads", 20, Design.TEXT, false))
+	var box := SettingsPage.section(_page, "privacy", "Privacy & ads")
+	box.add_theme_constant_override("separation", Design.S_S)
 	var c := Monetization.consent
 	if c.child_directed():
 		box.add_child(UIKit.label("Ads are child-safe and never personalized. We don't ask to track you.", UIKit.SIZE_SMALL, UIKit.DIM, false))
 	else:
-		_toggle(box, "Personalized ads", c.personalized_choice, func(v): c.set_personalized(v))
+		SettingsPage.switch_row(box, "consent", "Personalized ads", c.personalized_choice, func(v): c.set_personalized(v))
 	var status := {"obtained": "Consent given", "declined": "Limited ads only", "not_required": "Not required here",
 			"unknown": "Ads off until consent can be requested"}
-	UIKit.stat_row(box, "Ad consent", status.get(c.state, c.state))
-	box.add_child(UIKit.button("Review privacy choices", func():
-		Monetization.review_privacy(_refresh_store_pages), 48))
-	UIKit.stat_row(box, "Remove Ads", "Owned ✓" if Monetization.has_remove_ads() else "Not owned")
-	box.add_child(UIKit.button("Restore Purchases", _user_restore, 48))
+	SettingsPage.value_row(box, "consent", "Ad consent", status.get(c.state, c.state))
+	if Monetization.has_remove_ads():
+		SettingsPage.value_row(box, "no_ads", "Remove Ads", "Owned ✓")
+	SettingsPage.action(box, "shield", "Review privacy choices", func():
+		Monetization.review_privacy(_refresh_store_pages))
+	if not Monetization.has_remove_ads():
+		SettingsPage.action(box, "no_ads", "Remove Ads", show_page.bind("remove_ads"))
+	SettingsPage.action(box, "cart", "Restore Purchases", _user_restore).disabled = _restore_requested
+	if _store_msg != "":  # result of the restore (or last purchase)
+		box.add_child(UIKit.label(_store_msg, UIKit.SIZE_SMALL, Design.GOLD))
 
 # --- Start a run ---------------------------------------------------------------------
 
 func _start(mode: String, challenge: String) -> void:
-	GameState.start(mode, challenge, _difficulty)
+	GameState.start(mode, challenge, GameState.chosen_difficulty)
 	get_tree().change_scene_to_file(GAME_SCENE)

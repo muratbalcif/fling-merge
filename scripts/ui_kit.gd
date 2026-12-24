@@ -103,11 +103,7 @@ static func header(parent: Control, text: String, back: Callable, icon := "") ->
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if icon != "":
 		pad.draw.connect(func():
-			var c := pad.size / 2 + Vector2(4, 2)
-			HomeStyle.sprite(pad, "fruit", 1, c, 46)
-			var k := c + Vector2(4, -20)
-			pad.draw_colored_polygon(PackedVector2Array([k + Vector2(-9, 4), k + Vector2(-9, -5), k + Vector2(-4, 0), k + Vector2(0, -8),
-					k + Vector2(4, 0), k + Vector2(9, -5), k + Vector2(9, 4)]), Color("#FFC21F")))
+			HomeStyle.art(pad, "hero_strawberry", pad.size / 2, 68))
 	row.add_child(pad)
 	parent.add_child(row)
 

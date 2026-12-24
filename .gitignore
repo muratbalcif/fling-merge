@@ -19,4 +19,9 @@ config/monetization.production.cfg
 *.jks
 *.keystore
 # Android Gradle build template (installed by tools/release.sh from the export templates)
-android/
+/android/
+# Phone bot: recorder library is built by tools/phone_bot.sh; clips stay local
+addons/phone_bot/bin/
+plugins/phonebot/android/build/
+plugins/phonebot/android/.gradle/
+override.cfg

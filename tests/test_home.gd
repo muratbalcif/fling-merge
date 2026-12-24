@@ -120,3 +120,52 @@ func test_toolbar_promos_fit_and_hide_when_owned() -> void:
 	check(not "Remove Ads" in _texts(menu), "Remove Ads offered to an owner")
 	mon.revoke_entitlement("remove_ads")
 	menu.free()
+
+## Every home control, pressed for real, opens its existing destination.
+func test_all_home_buttons_open_their_pages() -> void:
+	var menu = await _menu()
+	for want in [["Profile", "profile"], ["Remove Ads", "remove_ads"], ["Free rewards", "free_rewards"], ["Merge Coins", "free_rewards"],
+			["Adventure", "campaign"], ["Game Modes", "modes"], ["Themes", "themes"], ["Missions", "missions"], ["Awards", "achievements"],
+			["Collection", "collection"], ["Style", "cosmetics"], ["Settings", "settings"]]:
+		menu.show_page("home", false)
+		await wait_frames(2)
+		var b: Button = menu.find_children("*", "Button", true, false).filter(func(x): return x.tooltip_text == want[0] and x.is_visible_in_tree() and not x.is_queued_for_deletion())[0]
+		check(b.size.x >= 48 and b.size.y >= 48, "%s touch target too small: %s" % [want[0], b.size])
+		b.pressed.emit()
+		check(menu.current_page == want[1], "%s opened %s" % [want[0], menu.current_page])
+	menu.free()
+
+## The hero, PLAY, best pill and cards never overlap and stay between the fixed bars.
+func test_home_sections_do_not_overlap() -> void:
+	for sz in [Vector2i(360, 640), Vector2i(390, 844), Vector2i(412, 1000), Vector2i(768, 1024)]:
+		tree.root.size = sz
+		var menu = await _menu()
+		await wait_frames(3)
+		var y := -1.0
+		for c in menu._page.get_children():
+			check(c.position.y >= y - 0.5, "home sections overlap at %s: %s" % [sz, c])
+			y = c.position.y + c.size.y
+		check(y <= menu._scroll.size.y + 0.5, "home needs scrolling at %s (%d > %d)" % [sz, y, menu._scroll.size.y])
+		menu.free()
+	tree.root.size = Vector2i(390, 844)
+
+func test_xp_bar_animates_from_last_value() -> void:
+	var rm: bool = gs.reduced_motion
+	gs.reduced_motion = false
+	HomeStyle._xp_shown = -1.0
+	pr.xp = 0
+	var menu = await _menu()
+	check(is_equal_approx(HomeStyle._xp_shown, pr.level_progress().level), "first show should not animate")
+	pr.xp = 10
+	menu.show_page("home", false)
+	check(HomeStyle._xp_shown < 1.01, "bar jumped instead of animating")
+	await tree.create_timer(0.9).timeout
+	var lp: Dictionary = pr.level_progress()
+	check(absf(HomeStyle._xp_shown - (lp.level + float(lp.into) / lp.need)) < 0.01, "bar did not reach the real value")
+	pr.add_xp(200)  # level-up while home stays open
+	await tree.create_timer(0.9).timeout
+	lp = pr.level_progress()
+	check(absf(HomeStyle._xp_shown - (lp.level + float(lp.into) / lp.need)) < 0.01, "bar is stale after XP on the open page")
+	menu.free()
+	check(pr.xp_changed.get_connections().is_empty(), "XP bar connection leaks")
+	gs.reduced_motion = rm

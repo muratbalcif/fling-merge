@@ -181,3 +181,16 @@ func test_board_spawn_auto_merges() -> void:
 			merged_once = true
 		check(not (b.cells[0] > 0 and b.cells[0] == b.cells[1]), "spawned fruit next to its twin did not merge (seed %d)" % sd)
 	check(merged_once, "no seed produced a spawn merge")
+
+func test_bot_plans_are_playable() -> void:
+	var bot: Script = load("res://bot/phone_bot.gd")
+	var seen := {}
+	for n in 70:
+		var p: Dictionary = bot.plan_for(n)
+		seen[p.mode] = true
+		check(Themes.is_valid(p.theme), "clip %d: bad theme" % n)
+		if p.mode == "campaign":
+			check(not Levels.get_by_id(p.challenge).is_empty(), "clip %d: no level %s" % [n, p.challenge])
+		elif p.challenge != "":
+			check(p.challenge.to_int() in range(1, GameModeRegistry.level_count(p.mode) + 1), "clip %d: bad level" % n)
+	check(seen.size() == bot.MODES.size(), "a mode is never played")

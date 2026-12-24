@@ -128,9 +128,7 @@ func _draw_dots() -> void:
 			_dots.draw_circle(Vector2(x, c.y), 6, Color(1, 1, 1, 0.35))
 
 func _orb(at: Vector2, r: float, lvl: int, rot := 0.0) -> void:
-	_art.draw_set_transform(at, rot)
-	Orb.draw_orb(_art, Vector2.ZERO, r, lvl, "", Splash.art_theme())
-	_art.draw_set_transform(Vector2.ZERO)
+	Orb.draw_orb(_art, at, r, lvl, "", Splash.art_theme(), rot)
 
 func _draw_art() -> void:
 	var s := _art.size
