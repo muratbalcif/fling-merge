@@ -12,6 +12,7 @@ func run(t: SceneTree) -> int:
 	tree = t
 	gs = tree.root.get_node("GameState")
 	pr = tree.root.get_node("Progress")
+	await tree.process_frame  # autoload _ready loads the save; before that it would undo _reset_save
 	var failed := 0
 	for m in get_script().get_script_method_list():
 		if not m.name.begins_with("test_"):

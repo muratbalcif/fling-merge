@@ -15,7 +15,7 @@ build)
 	mkdir -p build/android
 	BACKUP=$(mktemp); cp export_presets.cfg "$BACKUP"
 	trap 'cp "$BACKUP" export_presets.cfg; rm -f "$BACKUP"' EXIT
-	sed -i '' 's/^exclude_filter="bot\/\*, /exclude_filter="/; s/^gradle_build\/export_format=1/gradle_build\/export_format=0/' export_presets.cfg  # with res://bot, as APK
+	sed -i '' 's/^exclude_filter="bot\/\*, /exclude_filter="/; s/^gradle_build\/export_format=1/gradle_build\/export_format=0/; s/^package\/unique_name="com.mzgstudio.flingmerge"/package\/unique_name="com.mzgstudio.flingmerge.bot"/; s/^package\/name="Fling Merge"/package\/name="Fling Merge Bot"/' export_presets.cfg  # with res://bot, as APK, installed next to the store version
 	godot --headless --path . --export-debug "Android" "$APK"
 	ls -la "$APK"
 	;;

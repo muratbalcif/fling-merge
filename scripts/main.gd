@@ -62,8 +62,11 @@ func _ready() -> void:
 	ui.setup(mode)
 	next_cfg = spawner.next()
 	_load_next()
-	if not GameState.onboarding_done and mode.id in ["classic", "campaign"]:
+	if _tutorial_due():
 		add_child(Onboarding.new())
+
+func _tutorial_due() -> bool:
+	return not GameState.onboarding_done and mode.id in ["classic", "campaign"]
 
 func _create_mode() -> GameMode:
 	match GameState.mode_id:
@@ -144,7 +147,7 @@ func undo_launch(snap: Dictionary) -> void:
 ## New orb in the slingshot grows in with a little overshoot (draw-only).
 func _spawn_pop(o: Orb) -> void:
 	Audio.play("spawn")
-	if GameState.reduced_motion:
+	if GameState.reduced_motion or _tutorial_due():  # paused under the tutorial, the orb would stay invisible
 		return
 	o.pop = 0.0
 	o.create_tween().tween_property(o, "pop", 1.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

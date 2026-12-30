@@ -7,6 +7,12 @@ func _onboarding() -> Node:
 			return c
 	return null
 
+func _touch(pos: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = pos
+	e.pressed = down
+	Input.parse_input_event(e)
+
 func test_theme_built() -> void:
 	var th := Design.theme()
 	for v in ["PrimaryButton", "GoldButton", "ModalPanel", "CardPanel", "TitleLabel"]:
@@ -32,12 +38,25 @@ func test_onboarding_first_time_and_never_again() -> void:
 	check(ob != null, "tutorial missing for a first-time player")
 	if ob == null:
 		return
-	fling(main.slingshot)  # step 1 (drag) and 2 (launch) react to the real slingshot
-	await wait_frames(2)
-	check(ob.step == 2, "drag/launch did not advance the tutorial (step %d)" % ob.step)
-	ob.advance()
-	ob.advance()
-	ob.advance()
+	check(is_equal_approx(main.slingshot.orb.pop, 1.0), "orb invisible behind the tutorial")
+	# Real touches on the slingshot and the Pause button must not reach the game.
+	var sling: Vector2 = main.slingshot.get_global_transform_with_canvas() * main.slingshot._anchor
+	for p in [[sling, sling + Vector2(-60, 60)], [main.ui._pause_btn.get_global_rect().get_center()]]:
+		_touch(p[0], true)
+		var drag := InputEventScreenDrag.new()
+		drag.position = p[-1]
+		Input.parse_input_event(drag)
+		await wait_frames(2)
+		_touch(p[-1], false)
+		await wait_frames(2)
+	check(main.slingshot.orb != null and not main.slingshot.dragging and free_orbs().is_empty(), "played under the tutorial")
+	check(not main.ui.is_paused_visible() and tree.paused and ob.step == 0, "HUD reachable under the tutorial")
+	for i in Onboarding.STEPS:
+		check(ob._next_btn.visible and ob.can_process(), "card %d has no working button" % i)
+		ob._next_btn.pressed.emit()
+	check(not tree.paused, "game still paused after the tutorial")
+	fling(main.slingshot)
+	check(free_orbs().size() == 1, "cannot play after the tutorial")
 	await tree.process_frame
 	check(gs.onboarding_done and not is_instance_valid(ob), "tutorial not finished")
 	gs.load_stats()
@@ -52,7 +71,7 @@ func test_onboarding_skip() -> void:
 	check(ob != null, "tutorial missing in campaign")
 	if ob:
 		ob.finish()
-		check(gs.onboarding_done, "skip not saved")
+		check(gs.onboarding_done and not tree.paused, "skip not saved or game still paused")
 	gs.onboarding_done = false
 	await new_game("time_attack")
 	check(_onboarding() == null, "tutorial shown in time attack")

@@ -1,0 +1,24 @@
+<en-US>
+A fresh new look for Fling Merge!
+
+• Redesigned home, settings and collection screens
+• New adventure map: follow the winding road up through five worlds
+• Pick your difficulty right on the Game Modes screen, and the game remembers it
+• All themes and collections are now free: switch any time
+• Free rewards are one tap away on the home screen
+• Fixed the intro Skip button, misplaced fruit and other small issues
+
+Have fun merging!
+</en-US>
+<tr-TR>
+Fling Merge yepyeni bir görünüme kavuştu!
+
+• Ana sayfa, ayarlar ve koleksiyon ekranları yenilendi
+• Yeni macera haritası: kıvrılan yolu izle, beş dünyada yukarı tırman
+• Zorluğu Oyun Modları ekranından seç, oyun seçimini hatırlasın
+• Tüm temalar ve koleksiyonlar artık ücretsiz: istediğin zaman değiştir
+• Ücretsiz ödüller ana sayfada, bir dokunuş uzağında
+• Tanıtımdaki Atla düğmesi, yanlış yerde duran meyveler ve küçük hatalar düzeltildi
+
+İyi eğlenceler!
+</tr-TR>

@@ -1,7 +1,7 @@
 ## First-time tutorial overlay (5 short steps, skippable, shown once).
-## 1 aim (advances when the player starts dragging) · 2 launch (advances on release)
-## 3 same orbs merge · 4 merging grows orbs · 5 stay below the danger line.
-## Steps 1-2 let touches through to the slingshot; 3-5 are tap-to-continue cards.
+## 1 aim · 2 launch · 3 same orbs merge · 4 merging grows orbs · 5 stay below the danger line.
+## The game is paused and untouchable until the last card or Skip: otherwise a level could
+## end underneath and leave the player stuck behind the card.
 class_name Onboarding
 extends CanvasLayer
 
@@ -18,10 +18,12 @@ var _main: Node
 
 func _ready() -> void:
 	layer = 5
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().paused = true
 	_main = get_parent()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.theme = Design.theme()
-	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP  # covers the HUD buttons too
 	add_child(_root)
 	_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -68,21 +70,11 @@ func _ready() -> void:
 	box.add_child(_next_btn)
 	_card.set_meta("dots", dots)
 
-	_main.slingshot.launched.connect(_on_launched)
 	_show_step()
 
-## Steps 1-2 react to the real slingshot; 3-5 advance with the button.
 func _process(delta: float) -> void:
 	_t += delta
-	if step == 0 and _main.slingshot.dragging:
-		advance()
 	_art.queue_redraw()
-
-## A launch completes steps 1-2 even if the drag was too quick for _process to see.
-func _on_launched(_o) -> void:
-	if step <= 1:
-		step = 1
-		advance()
 
 func advance() -> void:
 	step += 1
@@ -94,12 +86,12 @@ func advance() -> void:
 func finish() -> void:
 	GameState.onboarding_done = true
 	GameState.save_stats()
+	get_tree().paused = false
 	queue_free()
 
 func _show_step() -> void:
 	_caption.text = ["Drag the orb back to aim", "Let go to launch!", "Same numbers merge",
 			"Merge to grow bigger orbs", "Keep orbs below the red line"][step]
-	_next_btn.visible = step >= 2
 	_next_btn.text = "Got it!" if step == STEPS - 1 else "Next"
 	_card.get_meta("dots").queue_redraw()
 	UX.pop_in(_card, 0.0, 0.85)
